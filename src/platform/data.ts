@@ -13,7 +13,7 @@ export type Booking = {
   id: string; ref_no: string; supplier_id: string; wedding_id: string | null; couple_user_id: string | null; couple_name: string; couple_email: string; couple_phone: string;
   date: string; end_date: string | null; guests: number; package_id: string | null; package_name: string; extras: { name: string; price: number }[];
   total: number; deposit_pct: number; balance_weeks: number; status: string; source: string; message: string; note: string; contract_terms: string;
-  contract_sent_at: Date | null; contract_signed_at: Date | null; paid: number; created_at: Date; updated_at: Date;
+  contract_sent_at: Date | null; contract_signed_at: Date | null; paid: number; created_at: Date; updated_at: Date; signed_name?: string;
 };
 export type Wedding = { id: string; user_id: string; names: string; date: string | null; region: string; place: string; guests: number; budget: number };
 export type Msg = { id: string; booking_id: string; sender_id: string | null; kind: 'text' | 'note'; body: string; created_at: Date };

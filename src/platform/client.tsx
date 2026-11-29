@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import s from './p.module.css';
+import { adjust, pctFor, type PriceRules } from './pricecalc';
 
 /** Submit button that shows a pending state. */
 export function Submit({ children, className = '', pending = 'Saving…', name, value, formAction }: { children: React.ReactNode; className?: string; pending?: string; name?: string; value?: string; formAction?: (fd: FormData) => void }) {
@@ -178,7 +179,7 @@ export function FileUpload({ action, accept, label }: { action: (fd: FormData) =
 }
 
 /** Live total on the enquiry form (package + extras × guests). */
-export function EnquiryTotal({ pkgs, extras, guests: g0 }: { pkgs: { id: string; price: number; per_guest: boolean; deposit: number }[]; extras: { id: string; price: number; per_guest: boolean }[]; guests: number }) {
+export function EnquiryTotal({ pkgs, extras, guests: g0, rules }: { pkgs: { id: string; price: number; per_guest: boolean; deposit: number }[]; extras: { id: string; price: number; per_guest: boolean }[]; guests: number; rules?: PriceRules }) {
   const [t, setT] = useState({ total: 0, dep: 0 });
   useEffect(() => {
     const form = document.getElementById('enquiry') as HTMLFormElement | null;
@@ -188,12 +189,33 @@ export function EnquiryTotal({ pkgs, extras, guests: g0 }: { pkgs: { id: string;
       const guests = parseInt(String(fd.get('guests') || g0), 10) || 0;
       const p = pkgs.find((x) => x.id === fd.get('package_id'));
       const ex = fd.getAll('extras').map(String);
-      let total = p ? (p.per_guest ? p.price * guests : p.price) : 0;
+      const pct = rules ? pctFor(rules, String(fd.get('date') || '')) : 0;
+      let total = p ? adjust(p.per_guest ? p.price * guests : p.price, pct) : 0;
       for (const x of extras) if (ex.includes(x.id)) total += x.per_guest ? x.price * guests : x.price;
       setT({ total, dep: Math.round((total * (p?.deposit ?? 0)) / 100) });
     };
     calc(); form.addEventListener('input', calc); form.addEventListener('change', calc);
     return () => { form.removeEventListener('input', calc); form.removeEventListener('change', calc); };
-  }, [pkgs, extras, g0]);
+  }, [pkgs, extras, g0, rules]);
   return <div className={s.row}><span className={s.muted}>Estimated total · deposit £{t.dep.toLocaleString('en-GB')}</span><b className={s.big} style={{ fontSize: '1.5rem' }}>£{t.total.toLocaleString('en-GB')}</b></div>;
+}
+
+/** "Print or save as PDF" button for documents. */
+export function PrintButton() {
+  return <button type="button" className={s.btn} onClick={() => window.print()}>Print or save as PDF</button>;
+}
+
+/** Town / venue area with type-to-search; picking a known town also fills in the region. */
+export function TownInput({ id, name, defaultValue, towns, regionId }: { id: string; name: string; defaultValue: string; towns: { name: string; region: string }[]; regionId: string }) {
+  const onChange = (v: string) => {
+    const t = towns.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+    const sel = document.getElementById(regionId) as HTMLSelectElement | null;
+    if (t && sel) sel.value = t.region;
+  };
+  return (
+    <>
+      <input id={id} name={name} className={s.input} defaultValue={defaultValue} placeholder="Start typing, e.g. Bath" list={`${id}-list`} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      <datalist id={`${id}-list`}>{towns.map((t) => <option key={t.name} value={t.name}>{t.region}</option>)}</datalist>
+    </>
+  );
 }

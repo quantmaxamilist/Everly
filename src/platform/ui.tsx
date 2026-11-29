@@ -23,6 +23,8 @@ async function navFor(u: User): Promise<Nav[]> {
       { href: '/platform/couple/checklist', key: 'checklist', label: 'Checklist', icon: 'checkbox' },
       { href: '/platform/couple/budget', key: 'budget', label: 'Budget & payments', icon: 'card' },
       { href: '/platform/couple/saved', key: 'saved', label: 'Saved', icon: 'heart' },
+      { href: '/platform/couple/compare', key: 'compare', label: 'Compare', icon: 'compare' },
+      { href: '/platform/couple/documents', key: 'documents', label: 'Documents', icon: 'layers' },
       { href: '/platform/couple/plus', key: 'plus', label: 'Asteria Plus', icon: 'sparkle' },
       { href: '/platform/couple/settings', key: 'settings', label: 'Wedding details', icon: 'edit' },
     ];
@@ -44,6 +46,7 @@ async function navFor(u: User): Promise<Nav[]> {
     { href: '/admin', key: 'overview', label: 'Overview', icon: 'grid', tab: true },
     { href: '/admin/suppliers', key: 'suppliers', label: 'Suppliers', icon: 'layers', count: a.n, tab: true },
     { href: '/admin/bookings', key: 'bookings', label: 'Bookings', icon: 'inbox', tab: true },
+    { href: '/admin/payments', key: 'payments', label: 'Payments', icon: 'card' },
     { href: '/admin/users', key: 'users', label: 'Users', icon: 'users', tab: true },
     { href: '/admin/settings', key: 'settings', label: 'Settings', icon: 'edit', tab: true },
   ];

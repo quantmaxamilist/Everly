@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
-import { setSupplierStatus, setSupplierFlags } from '@/platform/actions/admin';
-import { Submit } from '@/platform/client';
+import { deleteSupplier, setSupplierStatus, setSupplierFlags } from '@/platform/actions/admin';
+import { ConfirmSubmit, Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
 import { PLANS, fmtDate, foundingUntil, planOf } from '@/platform/util';
 
@@ -49,6 +49,7 @@ export default async function Page({ searchParams }: P) {
                 <label className={s.check}><input type="checkbox" name="spotlight" defaultChecked={r.spotlight} />Spotlight</label>
                 <Submit className={`${s.ghost} ${s.sm}`} pending="…">Save</Submit>
               </form>
+              <form action={deleteSupplier}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="back" value={`/admin/suppliers?f=${f}`} /><ConfirmSubmit className={`${s.ghost} ${s.sm}`} confirm="Yes, delete forever">Delete</ConfirmSubmit></form>
             </div>
           </div>
         ))}

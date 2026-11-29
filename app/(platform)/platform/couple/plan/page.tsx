@@ -20,7 +20,7 @@ export default async function Page({ searchParams }: P) {
   const bookedTotal = bookings.reduce((t, b) => t + b.total, 0);
   const compare = sp.compare === '1' && plus && plans.length > 1;
   const plan = plans.find((p) => p.id === sp.p) ?? plans[0];
-  const items = await planItems(plan.id);
+  const items = await planItems(plan.id, w.date);
   const total = items.reduce((t, i) => t + itemTotal(i, w.guests), 0) + bookedTotal;
   const over = total > w.budget;
   const savings = await findSavings(w, items);
@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: P) {
   const missing = CATEGORIES.filter((c) => !have.has(c)).slice(0, 8);
 
   // compare view: totals per category across all plans
-  const all = compare ? await Promise.all(plans.map(async (p) => ({ p, items: await planItems(p.id) }))) : [];
+  const all = compare ? await Promise.all(plans.map(async (p) => ({ p, items: await planItems(p.id, w.date) }))) : [];
   const cats = compare ? CATEGORIES.filter((c) => all.some((x) => x.items.some((i) => i.category === c))) : [];
 
   return (

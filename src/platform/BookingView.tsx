@@ -4,6 +4,8 @@ import { db, getSetting } from './db';
 import { messagesOf, type Booking, type Supplier } from './data';
 import { sendMessage, sendContract, declineEnquiry, signContract, recordPayment, cancelBooking, saveNote } from './actions/booking';
 import { payBooking } from './actions/pay';
+import { leaveReview } from './actions/reviews';
+import { canReview } from './reviews';
 import { canTakeCards, dueNow } from './payments';
 import { ConfirmSubmit, ScrollEnd, Submit } from './client';
 import { StatusTag, s } from './ui';
@@ -191,6 +193,31 @@ export async function BookingView({ b, sup, side, meId }: { b: Booking; sup: Sup
     </form>
   );
 
+  const [myReview] = side === 'couple' && canReview(b) ? await sql<{ rating: number; body: string }[]>`select rating, body from reviews where booking_id = ${b.id}` : [];
+  const review = side === 'couple' && canReview(b) && (
+    <form action={leaveReview} className={`${s.card} ${s.form}`}>
+      <input type="hidden" name="id" value={b.id} />
+      <b className={s.h3}>{myReview ? 'Your review' : `How was ${sup.name}?`}</b>
+      <p className={s.muted}>Your review helps other couples. It’s shown on {sup.name}’s page with your first name.</p>
+      <div className={s.btnRow} role="radiogroup" aria-label="Star rating">
+        {[5, 4, 3, 2, 1].map((n) => <label key={n} className={s.check}><input type="radio" name="rating" value={n} defaultChecked={myReview ? myReview.rating === n : n === 5} required />{'★'.repeat(n)}</label>)}
+      </div>
+      <textarea name="body" className={s.input} required minLength={10} defaultValue={myReview?.body} placeholder="What was it like working with them?" aria-label="Your review" />
+      <Submit className={s.sm} pending="Posting…">{myReview ? 'Update review' : 'Post review'}</Submit>
+    </form>
+  );
+
+  const docs = (b.contract_sent_at || pays.length > 0) && (
+    <div className={s.card}>
+      <b className={s.h3}>Documents</b>
+      <div className={s.list}>
+        {b.contract_sent_at && <Link href={`/platform/doc/contract/${b.id}`} target="_blank" className={s.li}><span><b>Contract</b><small>{b.contract_signed_at ? `Signed ${fmtDate(b.contract_signed_at)}` : 'Not signed yet'}</small></span><Icon name="arrow" /></Link>}
+        {isBooked(b.status) && <Link href={`/platform/doc/confirmation/${b.id}`} target="_blank" className={s.li}><span><b>Booking confirmation</b><small>{fmtDate(b.date)}</small></span><Icon name="arrow" /></Link>}
+        {pays.map((p) => <Link key={p.id} href={`/platform/doc/receipt/${p.id}`} target="_blank" className={s.li}><span><b>Receipt · {gbp(p.amount)}</b><small>{fmtDate(p.created_at)}</small></span><Icon name="arrow" /></Link>)}
+      </div>
+    </div>
+  );
+
   const privateNote = side === 'supplier' && (
     <form action={saveNote} className={s.card}>
       <input type="hidden" name="id" value={b.id} />
@@ -205,7 +232,7 @@ export async function BookingView({ b, sup, side, meId }: { b: Booking; sup: Sup
       {pipeline}
       <div className={`${s.split}`}>
         <div className={s.stack} style={{ gap: 16 }}>{step}{thread}</div>
-        <div className={s.stack} style={{ gap: 16 }}>{summary}{payments}{privateNote}{cancel}</div>
+        <div className={s.stack} style={{ gap: 16 }}>{summary}{review}{payments}{docs}{privateNote}{cancel}</div>
       </div>
     </>
   );

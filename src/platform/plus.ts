@@ -2,6 +2,7 @@ import { db } from './db';
 import { notify, type Wedding } from './data';
 import { sendMail, wrap, escapeHtml } from './mail';
 import { extraTotal, gbp, pkgTotal } from './util';
+import { adjust, pctFor, priceRules } from './prices';
 
 /* ---------------- Asteria Plus (Wedding Pass) ---------------- */
 export async function isPlus(userId: string) {
@@ -23,8 +24,14 @@ export async function plansFor(weddingId: string): Promise<WPlan[]> {
   return rows;
 }
 
-export type PlanItem = { id: string; supplier_id: string; supplier_name: string; category: string; region: string; package_id: string; pkg_name: string; price: number; per_guest: boolean; extras: { name: string; price: number; per_guest: boolean }[] | null };
-export async function planItems(planId: string): Promise<PlanItem[]> {
+export type PlanItem = { id: string; supplier_id: string; supplier_name: string; category: string; region: string; package_id: string; pkg_name: string; price: number; per_guest: boolean; extras: { name: string; price: number; per_guest: boolean }[] | null; pct?: number };
+/** Items in a plan, with each supplier's day price for the wedding date applied. */
+export async function planItems(planId: string, date?: string | null): Promise<PlanItem[]> {
+  const items = await planItemsRaw(planId);
+  if (date) for (const i of items) i.pct = pctFor(await priceRules(i.supplier_id), date);
+  return items;
+}
+async function planItemsRaw(planId: string): Promise<PlanItem[]> {
   const sql = await db();
   return sql<PlanItem[]>`
     select i.id, s.id as supplier_id, s.name as supplier_name, s.category, s.region, k.id as package_id, k.name as pkg_name, k.price, k.per_guest,
@@ -32,7 +39,7 @@ export async function planItems(planId: string): Promise<PlanItem[]> {
     from plan_items i join suppliers s on s.id = i.supplier_id join packages k on k.id = i.package_id
     where i.plan_id = ${planId} order by s.category, s.name`;
 }
-export const itemTotal = (i: PlanItem, guests: number) => pkgTotal(i, guests) + (i.extras ?? []).reduce((t, x) => t + extraTotal(x, guests), 0);
+export const itemTotal = (i: PlanItem, guests: number) => adjust(pkgTotal(i, guests), i.pct ?? 0) + (i.extras ?? []).reduce((t, x) => t + extraTotal(x, guests), 0);
 
 /* ---------------- savings finder ---------------- */
 export type Saving = { item_id: string; category: string; current: string; current_total: number; alt_supplier_id: string; alt_name: string; alt_package_id: string; alt_package: string; alt_total: number; save: number };
@@ -47,7 +54,7 @@ export async function findSavings(w: Wedding, items: PlanItem[], minSave = 50): 
   const out: Saving[] = [];
   for (const i of items) {
     const cur = itemTotal(i, w.guests);
-    const [alt] = await sql<{ supplier_id: string; name: string; package_id: string; package: string; total: number }[]>`
+    const alts = await sql<{ supplier_id: string; name: string; package_id: string; package: string; total: number }[]>`
       select s.id as supplier_id, s.name, k.id as package_id, k.name as package,
         (case when k.per_guest then k.price * ${w.guests} else k.price end)::int as total
       from suppliers s join packages k on k.supplier_id = s.id and k.active
@@ -57,7 +64,10 @@ export async function findSavings(w: Wedding, items: PlanItem[], minSave = 50): 
         and (k.max_guests is null or k.max_guests >= ${w.guests})
         ${w.date ? sql`and not exists (select 1 from closed_dates c where c.supplier_id = s.id and c.date = ${w.date})
           and not exists (select 1 from bookings b where b.supplier_id = s.id and b.status in ('deposit','paid') and ${w.date}::date between b.date and coalesce(b.end_date, b.date))` : sql``}
-      order by total asc limit 1`;
+      order by total asc limit 6`;
+    // apply each alternative's own day price for the wedding date, then take the cheapest
+    for (const a of alts) a.total = adjust(a.total, pctFor(await priceRules(a.supplier_id), w.date));
+    const alt = alts.sort((a, b) => a.total - b.total)[0];
     if (alt && cur - alt.total >= minSave) {
       out.push({ item_id: i.id, category: i.category, current: i.supplier_name, current_total: cur, alt_supplier_id: alt.supplier_id, alt_name: alt.name, alt_package_id: alt.package_id, alt_package: alt.package, alt_total: alt.total, save: cur - alt.total });
     }

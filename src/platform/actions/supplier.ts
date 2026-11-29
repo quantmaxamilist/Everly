@@ -192,3 +192,31 @@ export async function requestPlan(fd: FormData) {
   void u;
   back('/platform/supplier/account', 'm', 'Request sent — Asteria will confirm your plan change by email');
 }
+
+/* ---------------- day prices ---------------- */
+const pctOf = (v: FormDataEntryValue | null) => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? Math.max(-90, Math.min(300, n)) : 0; };
+
+export async function saveWeekdayPrices(fd: FormData) {
+  const { sup } = await me();
+  const sql = await db();
+  for (let d = 0; d < 7; d++) {
+    const pct = pctOf(fd.get(`wd${d}`));
+    await sql`delete from price_rules where supplier_id = ${sup.id} and weekday = ${d}`;
+    if (pct) await sql`insert into price_rules (supplier_id, weekday, pct) values (${sup.id}, ${d}, ${pct})`;
+  }
+  revalidatePath(C);
+  redirect(C + qs({ month: clean(fd.get('month'), 7), m: 'Day prices saved' }));
+}
+
+export async function setDatePrice(fd: FormData) {
+  const { sup } = await me();
+  const date = clean(fd.get('date'), 10); const month = clean(fd.get('month'), 7);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) back(C, 'e', 'Pick a date');
+  const sql = await db();
+  await sql`delete from price_rules where supplier_id = ${sup.id} and date = ${date}`;
+  const clear = fd.get('clear') === '1';
+  const pct = pctOf(fd.get('pct'));
+  if (!clear && pct) await sql`insert into price_rules (supplier_id, date, pct) values (${sup.id}, ${date}, ${pct})`;
+  revalidatePath(C);
+  redirect(C + qs({ month, d: date, m: clear || !pct ? 'Date uses your normal prices' : `Prices for this date set to ${pct > 0 ? '+' : ''}${pct}%` }));
+}

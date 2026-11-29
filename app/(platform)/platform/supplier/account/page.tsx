@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import Icon from '@/components/Icon';
 import { requireUser } from '@/platform/auth';
+import { db } from '@/platform/db';
 import { supplierFor } from '@/platform/data';
 import { requestPlan } from '@/platform/actions/supplier';
 import { changePasswordAction } from '@/platform/actions/auth';
@@ -33,6 +34,14 @@ export default async function Page({ searchParams }: P) {
   const cards = canTakeCards(sup);
   const started = !!sup.stripe_account && sup.stripe_account_mode === stripeMode();
   const hasBilling = !!sup.stripe_customer && sup.stripe_customer_mode === stripeMode();
+
+  // plan recommendation: yearly cost of each plan for this supplier's Asteria booking value
+  const sql = await db();
+  const [{ last12 }] = await sql<{ last12: number }[]>`select coalesce(sum(total), 0)::int as last12 from bookings where supplier_id = ${sup.id} and source = 'asteria' and status in ('deposit','paid') and created_at > now() - interval '12 months'`;
+  const typed = typeof sp.v === 'string' ? parseInt(sp.v.replace(/[^\d]/g, ''), 10) : NaN;
+  const volume = Number.isFinite(typed) && typed >= 0 ? typed : last12;
+  const yearly = PLANS.filter((p) => p.monthly > 0).map((p) => ({ p, cost: p.monthly * 12 + p.rate * volume })).sort((a, b) => a.cost - b.cost);
+  const best = yearly[0];
 
   return (
     <Shell user={u} active="account">
@@ -80,6 +89,21 @@ export default async function Page({ searchParams }: P) {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className={s.notice} style={{ display: 'grid', gap: 8 }} id="recommend">
+              <b>Which plan suits you?</b>
+              <form method="get" action="#recommend" className={s.btnRow}>
+                <label className={s.muted} htmlFor="vol">Bookings through Asteria per year (£)</label>
+                <input id="vol" name="v" inputMode="numeric" className={s.input} defaultValue={volume || ''} placeholder="e.g. 40000" style={{ width: 130, minHeight: 36 }} />
+                <button className={`${s.btn} ${s.ghost} ${s.sm}`}>Work it out</button>
+              </form>
+              {volume > 0 ? (
+                <>
+                  <span>At <b>{gbp(volume)}</b> a year{Number.isFinite(typed) ? '' : ' (your last 12 months)'}, <b>{best.p.name}</b> works out cheapest: about <b>{gbp(best.cost)}</b> a year in subscription and commission.</span>
+                  <span className={s.muted} style={{ fontSize: '.82rem' }}>{yearly.map((y) => `${y.p.name} ${gbp(y.cost)}`).join(' · ')}</span>
+                  {sup.plan === 'founding' && <span className={s.muted} style={{ fontSize: '.82rem' }}>While you’re a Founding Partner you only pay 3% ({gbp(volume * 0.03)} a year at this level){until ? ` until ${fmtDate(until)}` : ''}.</span>}
+                </>
+              ) : <span className={s.muted}>Enter how much you expect to book through Asteria in a year and we’ll show which plan costs you least.</span>}
             </div>
             {hasBilling && <form action={manageBilling}><Submit className={`${s.ghost} ${s.sm}`} pending="Opening…">Manage billing, card & invoices</Submit></form>}
           </div>

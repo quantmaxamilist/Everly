@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { db, setSetting } from '../db';
 import { hashPassword, requireUser, setGatePassword, unlockGate } from '../auth';
 import { notify } from '../data';
+import { deleteFile } from '../storage';
 import { PLANS, clean, qs } from '../util';
 
 const go = (path: string, k: 'm' | 'e', msg: string) => redirect(path + qs({ [k]: msg }));
@@ -20,6 +21,31 @@ export async function setSupplierStatus(fd: FormData) {
   if (s && status === 'suspended') await notify(s.user_id, 'Your listing has been hidden from couples — contact hello@asteria-events.com', '/platform/supplier');
   revalidatePath('/admin');
   go(back(fd, '/admin/suppliers'), 'm', `${s?.name ?? 'Supplier'} ${status === 'approved' ? 'approved — now live' : status === 'suspended' ? 'hidden' : 'set to pending'}`);
+}
+
+/**
+ * Permanently deletes a supplier: their login, listing, photos, packages and enquiries.
+ * Blocked while they have a signed or paid booking, or a paid plan/Featured/Spotlight still running,
+ * so a couple never loses a confirmed booking and nobody keeps getting charged.
+ */
+export async function deleteSupplier(fd: FormData) {
+  await requireUser('admin');
+  const id = clean(fd.get('id'), 40);
+  const to = back(fd, '/admin/suppliers');
+  const sql = await db();
+  const [s] = await sql<{ name: string; user_id: string; brochure_url: string | null; plan_sub: string | null; featured_sub: string | null; spotlight_sub: string | null }[]>`
+    select name, user_id, brochure_url, plan_sub, featured_sub, spotlight_sub from suppliers where id = ${id}`;
+  if (!s) return go(to, 'e', 'That supplier has already been deleted');
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from bookings where supplier_id = ${id} and status in ('contract','deposit','paid')`;
+  if (n) return go(to, 'e', `${s.name} has ${n} active booking${n === 1 ? '' : 's'} (contract sent, deposit or paid) — use Hide instead so those couples keep their booking`);
+  if (s.plan_sub || s.featured_sub || s.spotlight_sub) return go(to, 'e', `${s.name} is paying for a plan, Featured or Spotlight — cancel that in Stripe first, or use Hide`);
+  const open = await sql<{ couple_user_id: string | null }[]>`select distinct couple_user_id from bookings where supplier_id = ${id} and status = 'enquiry'`;
+  const files = await sql<{ url: string }[]>`select url from photos where supplier_id = ${id}`;
+  await sql`delete from users where id = ${s.user_id}`; // cascades to the listing, photos, packages, enquiries, messages
+  for (const o of open) await notify(o.couple_user_id, `${s.name} is no longer on Asteria, so your enquiry with them has been closed`, '/platform/couple');
+  await Promise.all([...files.map((f) => deleteFile(f.url)), deleteFile(s.brochure_url)]);
+  revalidatePath('/admin');
+  go(to, 'm', `${s.name} has been deleted`);
 }
 
 export async function setSupplierFlags(fd: FormData) {

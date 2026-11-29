@@ -6,6 +6,9 @@ import { extrasOf, packagesOf, photosOf, supplierFor } from '@/platform/data';
 import { saveDetails, addPhoto, removePhoto, makeCover, savePackage, deletePackage, saveExtra, deleteExtra, uploadBrochure, removeBrochure } from '@/platform/actions/supplier';
 import { ConfirmSubmit, FileUpload, PhotoUpload, Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
+import { replyReview } from '@/platform/actions/reviews';
+import { reviewsOf, stars } from '@/platform/reviews';
+import { fmtDate } from '@/platform/util';
 import { CATEGORIES, REGIONS, STYLES, gbp, type Pkg } from '@/platform/util';
 
 export const metadata = { title: 'My listing' };
@@ -38,7 +41,7 @@ export default async function Page({ searchParams }: P) {
   const u = await requireUser('supplier');
   const sup = await supplierFor(u.id);
   if (!sup) redirect('/platform/login');
-  const [photos, pkgs, extras] = await Promise.all([photosOf(sup.id), packagesOf(sup.id, true), extrasOf(sup.id)]);
+  const [photos, pkgs, extras, reviews] = await Promise.all([photosOf(sup.id), packagesOf(sup.id, true), extrasOf(sup.id), reviewsOf(sup.id)]);
   const from = pkgs.length ? Math.min(...pkgs.map((p) => p.price)) : 0;
 
   return (
@@ -147,6 +150,19 @@ export default async function Page({ searchParams }: P) {
             <FileUpload action={uploadBrochure} accept="application/pdf" label={sup.brochure_url ? 'Replace brochure' : 'Upload brochure'} />
           </div>
         </div>
+      </div>
+      <div className={s.card} id="reviews">
+        <div className={s.row}><b className={s.h3}>Reviews</b>{reviews.length > 0 && <span className={s.muted}>{(reviews.reduce((t, r) => t + r.rating, 0) / reviews.length).toFixed(1)} out of 5 · {reviews.length} review{reviews.length === 1 ? '' : 's'}</span>}</div>
+        {reviews.map((r) => (
+          <form key={r.id} action={replyReview} className={s.notice} style={{ display: 'grid', gap: 8 }}>
+            <input type="hidden" name="id" value={r.id} />
+            <div className={s.row}><b style={{ color: 'var(--olive-dark)' }}>{stars(r.rating)}</b><span className={s.muted} style={{ fontSize: '.8rem' }}>{r.author} · {fmtDate(r.created_at)}</span></div>
+            <p style={{ whiteSpace: 'pre-line' }}>{r.body}</p>
+            <textarea name="reply" className={s.input} defaultValue={r.reply} placeholder="Write a public reply (optional)" aria-label="Your reply" />
+            <Submit className={`${s.ghost} ${s.sm}`} pending="…">{r.reply ? 'Update reply' : 'Post reply'}</Submit>
+          </form>
+        ))}
+        {!reviews.length && <p className={s.muted}>Couples who book you through Asteria can leave a review after their wedding. You can reply to each one publicly.</p>}
       </div>
     </Shell>
   );

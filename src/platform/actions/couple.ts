@@ -8,6 +8,7 @@ import { extrasOf, notify, packagesOf, supplierById, supplierFree, weddingFor } 
 import { sendMail, wrap, escapeHtml, mailConfigured } from '../mail';
 import { REGIONS, clean, extraTotal, fmtDate, gbp, num, pkgTotal } from '../util';
 import { isPlus, plansFor } from '../plus';
+import { adjust, pctFor, priceRules } from '../prices';
 
 async function me() {
   const u = await requireUser('couple');
@@ -130,7 +131,8 @@ export async function sendEnquiry(fd: FormData) {
   const message = clean(fd.get('message'), 3000);
   const exIds = fd.getAll('extras').map(String);
   const chosen = (await extrasOf(sid)).filter((x) => exIds.includes(x.id));
-  const total = pkgTotal(pkg!, guests) + chosen.reduce((t, x) => t + extraTotal(x, guests), 0);
+  const dayPct = pctFor(await priceRules(sid), date);
+  const total = adjust(pkgTotal(pkg!, guests), dayPct) + chosen.reduce((t, x) => t + extraTotal(x, guests), 0);
   const sql = await db();
   const [dupe] = await sql`select id from bookings where supplier_id = ${sid} and couple_user_id = ${u.id} and status in ('enquiry','contract','deposit','paid')`;
   if (dupe) redirect(`/platform/couple/bookings/${dupe.id}?m=` + encodeURIComponent('You already have an open request with this supplier'));
@@ -214,4 +216,21 @@ export async function markNotificationsRead() {
   await sql`update notifications set read = true where user_id = ${u.id}`;
   revalidatePath('/platform/couple');
   redirect('/platform/couple');
+}
+
+/* ---------------- compare packages ---------------- */
+const CMP = '/platform/couple/compare';
+export async function toggleCompare(fd: FormData) {
+  const { u } = await me();
+  const sql = await db();
+  const pid = clean(fd.get('package_id'), 40);
+  const back = clean(fd.get('back'), 200) || CMP;
+  const [had] = await sql`delete from compare_items where user_id = ${u.id} and package_id = ${pid} returning 1`;
+  if (!had) {
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from compare_items where user_id = ${u.id}`;
+    if (n >= 3) go(back, 'e', 'You can compare up to 3 packages — remove one first');
+    await sql`insert into compare_items (user_id, package_id) select ${u.id}, id from packages where id = ${pid} and active on conflict do nothing`;
+  }
+  revalidatePath(CMP);
+  go(back, 'm', had ? 'Removed from compare' : 'Added to compare');
 }

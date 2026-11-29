@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
 import { bookingsForSupplier, supplierFor } from '@/platform/data';
-import { toggleClosed, addDirectBooking } from '@/platform/actions/supplier';
+import { toggleClosed, addDirectBooking, saveWeekdayPrices, setDatePrice } from '@/platform/actions/supplier';
+import { WEEKDAYS, pctFor, pctLabel, priceRules } from '@/platform/prices';
 import { Submit } from '@/platform/client';
 import { Flash, Head, Shell, StatusTag, s } from '@/platform/ui';
 import { STATUS, fmtDate, gbp, todayISO } from '@/platform/util';
@@ -22,9 +23,10 @@ export default async function Page({ searchParams }: P) {
   const month = typeof sp.month === 'string' && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
   const sel = typeof sp.d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.d) ? sp.d : '';
   const sql = await db();
-  const [bookings, closed] = await Promise.all([
+  const [bookings, closed, rules] = await Promise.all([
     bookingsForSupplier(sup.id),
     sql<{ date: string; reason: string }[]>`select date::text as date, reason from closed_dates where supplier_id = ${sup.id}`,
+    priceRules(sup.id),
   ]);
   const live = bookings.filter((b) => b.status !== 'declined' && b.status !== 'cancelled');
   const closedMap = new Map(closed.map((c) => [c.date, c.reason]));
@@ -55,7 +57,7 @@ export default async function Page({ searchParams }: P) {
             {cells.map((d, i) => d ? (
               <div key={d} className={`${s.day} ${d < today ? s.past : ''} ${closedMap.has(d) ? s.closed : ''} ${d === today ? s.today : ''}`} style={d === sel ? { borderColor: 'var(--olive)', boxShadow: 'inset 0 0 0 1.5px var(--olive)' } : undefined}>
                 <Link href={`?month=${month}&d=${d}`} className={s.dayBtn} aria-label={fmtDate(d)} />
-                <b>{Number(d.slice(8))}</b>
+                <b>{Number(d.slice(8))}{pctFor(rules, d) !== 0 && !closedMap.has(d) && <span className={s.small} style={{ marginLeft: 4, fontWeight: 500, color: pctFor(rules, d) > 0 ? 'var(--olive-dark)' : '#2f7a4e' }}>{pctLabel(pctFor(rules, d))}</span>}</b>
                 {closedMap.has(d) && <span className={s.small} style={{ color: '#9a4a2c' }}>{closedMap.get(d)}</span>}
                 {on(d).slice(0, 2).map((b) => <Link key={b.id} href={`/platform/supplier/enquiries/${b.id}`} className={`${s.ev} ${s['ev_' + (STATUS[b.status]?.tone ?? 'new')]}`}>{b.couple_name.split(' ')[0]}</Link>)}
               </div>
@@ -67,7 +69,20 @@ export default async function Page({ searchParams }: P) {
         </div>
         <div className={s.stack} style={{ gap: 16 }}>
           {!sel ? (
-            <div className={s.card}><b className={s.h3}>Pick a date</b><p className={s.muted}>Tap a day to close it, re-open it, or add a booking you took directly.</p></div>
+            <>
+              <div className={s.card}><b className={s.h3}>Pick a date</b><p className={s.muted}>Tap a day to close it, re-open it, set a price for that date, or add a booking you took directly.</p></div>
+              <form action={saveWeekdayPrices} className={`${s.card} ${s.form}`}>
+                <b className={s.h3}>Day prices</b>
+                <p className={s.muted}>Charge more (or less) on certain days. Couples see package prices for their date with this applied. Leave at 0 for your normal prices.</p>
+                <input type="hidden" name="month" value={month} />
+                <div className={s.f2} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                    <div key={d} className={s.field}><label htmlFor={`wd${d}`}>{WEEKDAYS[d]} %</label><input id={`wd${d}`} name={`wd${d}`} inputMode="numeric" className={s.input} defaultValue={rules.weekday[d] ?? 0} /></div>
+                  ))}
+                </div>
+                <Submit className={`${s.ghost} ${s.sm}`}>Save day prices</Submit>
+              </form>
+            </>
           ) : (
             <>
               <div className={s.card}>
@@ -81,6 +96,21 @@ export default async function Page({ searchParams }: P) {
                   </form>
                 )}
               </div>
+              {!closedMap.has(sel) && (
+                <form action={setDatePrice} className={`${s.card} ${s.form}`}>
+                  <b className={s.h3}>Price for this date</b>
+                  <p className={s.muted}>{sel in rules.dates ? `Set to ${pctLabel(rules.dates[sel])} for this date.` : pctFor(rules, sel) ? `Uses your ${WEEKDAYS[new Date(sel + 'T12:00:00').getDay()]} price (${pctLabel(pctFor(rules, sel))}).` : 'Uses your normal prices.'} New enquiries for this date use this price.</p>
+                  <input type="hidden" name="date" value={sel} /><input type="hidden" name="month" value={month} />
+                  <div className={s.btnRow}>
+                    <input name="pct" inputMode="numeric" className={s.input} style={{ width: 110 }} defaultValue={rules.dates[sel] ?? ''} placeholder="e.g. 20" aria-label="Percentage change for this date" />
+                    <span className={s.muted}>% more (use −15 for 15% less)</span>
+                  </div>
+                  <div className={s.btnRow}>
+                    <Submit className={`${s.ghost} ${s.sm}`}>Save</Submit>
+                    {sel in rules.dates && <button name="clear" value="1" className={`${s.btn} ${s.ghost} ${s.sm}`}>Use normal prices</button>}
+                  </div>
+                </form>
+              )}
               {!selHeld && !closedMap.has(sel) && (
                 <form action={addDirectBooking} className={`${s.card} ${s.form}`}>
                   <b className={s.h3}>Add a direct booking</b>

@@ -18,6 +18,7 @@ export function SupplierCards({ cards, saved, back, guests }: { cards: Card[]; s
             <span className={s.sInfo}>
               <span className={s.muted} style={{ fontSize: '.68rem', letterSpacing: '.1em', textTransform: 'uppercase' }}>{c.category}</span>
               <b>{c.name}</b>
+              {c.reviews > 0 && <span style={{ fontSize: '.82rem', color: 'var(--olive-dark)' }}>★ {c.rating?.toFixed(1)} <span className={s.muted}>({c.reviews} review{c.reviews === 1 ? '' : 's'})</span></span>}
               <span className={s.muted}>{[c.town, c.region].filter(Boolean).join(', ')}{c.capacity ? ` · up to ${c.capacity}` : ''}{c.travels ? ' · travels UK-wide' : ''}</span>
               {c.from_price != null && <span style={{ fontSize: '.88rem', fontWeight: 500, color: 'var(--olive-dark)' }}>From {gbp(c.from_price)}{c.from_pg ? ` pp · ${gbp(c.from_price * guests)} for ${guests}` : ''}</span>}
             </span>

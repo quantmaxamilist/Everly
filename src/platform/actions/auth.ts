@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { db } from '../db';
 import { adminExists, safeNext, checkPassword, checkLoginCode, clearAttempts, currentUser, endSession, hasGate, hashPassword, homeFor, newLoginCode, noteAttempt, setGatePassword, startSession, tooMany, unlockGate, type Role } from '../auth';
 import { mailConfigured, sendMail, wrap } from '../mail';
+import { welcomeEmail } from '../emails';
 import { CATEGORIES, clean, qs } from '../util';
 
 /** Versions of the legal documents people accept at sign-up (bump when Asteria publishes new versions). */
@@ -63,6 +64,7 @@ export async function signupAction(fd: FormData) {
     }
     return u.id;
   });
+  await welcomeEmail(id, role, role === 'supplier' ? business : name);
   await startSession({ id, role });
   redirect(role === 'supplier' ? '/platform/supplier/listing?m=' + encodeURIComponent('Welcome! Set up your listing — Asteria will approve it before couples can see it.') : '/platform/couple/settings?welcome=1');
 }

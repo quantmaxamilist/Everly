@@ -267,4 +267,47 @@ insert into wedding_plans (wedding_id, name)
 update plan_items i set plan_id = (select p.id from wedding_plans p where p.wedding_id = i.wedding_id order by p.created_at limit 1) where i.plan_id is null;
 alter table plan_items drop constraint if exists plan_items_wedding_id_supplier_id_key;
 create unique index if not exists plan_items_plan_supplier on plan_items(plan_id, supplier_id);
+
+/* ---------- reviews, compare, day prices, emails ---------- */
+create table if not exists reviews (
+  id uuid primary key default gen_random_uuid(),
+  supplier_id uuid not null references suppliers(id) on delete cascade,
+  booking_id uuid unique references bookings(id) on delete set null,
+  user_id uuid references users(id) on delete set null,
+  author text not null default '',
+  rating int not null check (rating between 1 and 5),
+  body text not null default '',
+  reply text not null default '',
+  replied_at timestamptz,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists reviews_supplier on reviews(supplier_id, created_at desc);
+
+create table if not exists compare_items (
+  user_id uuid not null references users(id) on delete cascade,
+  package_id uuid not null references packages(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, package_id)
+);
+
+-- price changes by weekday (0 = Sunday … 6 = Saturday) or for one date, as a percentage (+20 = 20% more)
+create table if not exists price_rules (
+  id uuid primary key default gen_random_uuid(),
+  supplier_id uuid not null references suppliers(id) on delete cascade,
+  weekday int check (weekday between 0 and 6),
+  date date,
+  pct int not null,
+  check ((weekday is null) <> (date is null))
+);
+create unique index if not exists price_rules_weekday on price_rules(supplier_id, weekday) where weekday is not null;
+create unique index if not exists price_rules_date on price_rules(supplier_id, date) where date is not null;
+
+-- emails already sent (reminders are sent once; message alerts are throttled)
+alter table bookings add column if not exists signed_name text not null default '';
+
+create table if not exists email_log (
+  key text primary key,
+  at timestamptz not null default now()
+);
 `;

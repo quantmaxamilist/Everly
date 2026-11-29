@@ -1,9 +1,14 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/platform/auth';
+import { db } from '@/platform/db';
 import { bookingsForSupplier, notificationsFor, photosOf, packagesOf, supplierFor } from '@/platform/data';
 import { Flash, Head, Shell, StatusTag, s } from '@/platform/ui';
-import { balanceDue, daysUntil, depositOf, fmtDate, fmtWhen, gbp, isBooked, planOf, todayISO } from '@/platform/util';
+import { addDaysISO, balanceDue, daysUntil, depositOf, fmtDate, fmtWhen, gbp, isBooked, planOf, todayISO } from '@/platform/util';
+
+/** Stripe's standard UK card rate, used only to estimate processing fees (the exact fees are in the supplier's Stripe dashboard). */
+const cardFee = (pounds: number) => pounds * 0.015 + 0.2;
+const PERIODS = [['month', 'This month'], ['year', 'This year'], ['12m', 'Last 12 months'], ['all', 'All time'], ['custom', 'Dates…']] as const;
 
 export const metadata = { title: 'Dashboard' };
 type P = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -28,6 +33,25 @@ export default async function Page({ searchParams }: P) {
     ...contracts.filter((b) => b.contract_signed_at).map((b) => ({ b, kind: 'Deposit', amount: Math.max(0, depositOf(b) - b.paid), due: today })),
     ...booked.filter((b) => b.total > b.paid).map((b) => ({ b, kind: 'Final payment', amount: b.total - b.paid, due: balanceDue(b) })),
   ].filter((d) => d.amount > 0 && daysUntil(d.due) <= 28).sort((a, b) => a.due.localeCompare(b.due));
+  // ---- income for a chosen period ----
+  const per = PERIODS.some(([k]) => k === sp.p) ? (sp.p as string) : 'year';
+  const iso = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+  const [from, to] = per === 'month' ? [today.slice(0, 7) + '-01', today] : per === 'year' ? [year + '-01-01', today] : per === '12m' ? [addDaysISO(today, -365), today]
+    : per === 'custom' ? [iso(sp.from) || year + '-01-01', iso(sp.to) || today] : ['2000-01-01', today];
+  const sql = await db();
+  const pays = await sql<{ amount: number; refunded: number; method: string; fee: number; fee_back: number; card: boolean }[]>`
+    select p.amount, p.refunded, p.method, p.fee_pence as fee, p.fee_refunded_pence as fee_back, (p.stripe_session is not null) as card
+    from payments p join bookings b on b.id = p.booking_id
+    where b.supplier_id = ${sup.id} and p.created_at::date between ${from}::date and ${to}::date`;
+  const inc = pays.reduce((a, p) => {
+    const net = p.amount - p.refunded;
+    a.received += net;
+    if (p.card) { a.card += net; a.commission += (p.fee - p.fee_back) / 100; a.processing += net > 0 ? cardFee(net) : 0; }
+    return a;
+  }, { received: 0, card: 0, commission: 0, processing: 0 });
+  const bookedIn = booked.filter((b) => b.date >= from && b.date <= to);
+  const p2 = (n: number) => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   const checklist = [
     { done: photos.length >= 3, t: 'Add at least 3 photos' },
     { done: pkgs.length > 0, t: 'Add a package with prices' },
@@ -47,6 +71,27 @@ export default async function Page({ searchParams }: P) {
         <div className={`${s.card} ${s.kpi}`}><span>Weddings booked</span><b>{booked.length}</b><span>{upcoming.length} coming up</span></div>
         <div className={`${s.card} ${s.kpi}`}><span>Booked value {year}</span><b>{gbp(yearValue)}</b><span>{gbp(asteriaValue)} through Asteria</span></div>
         <div className={`${s.card} ${s.kpi}`}><span>Received so far</span><b>{gbp(received)}</b><span>across all bookings</span></div>
+      </div>
+      <div className={s.card} id="income">
+        <div className={s.row}>
+          <b className={s.h3}>Income</b>
+          <div className={s.chips}>{PERIODS.map(([k, l]) => <Link key={k} href={`?p=${k}#income`} className={`${s.chip} ${per === k ? s.on : ''}`}>{l}</Link>)}</div>
+        </div>
+        {per === 'custom' && (
+          <form className={s.btnRow} method="get">
+            <input type="hidden" name="p" value="custom" />
+            <label className={s.muted}>From <input type="date" name="from" defaultValue={from} className={s.input} style={{ width: 'auto', minHeight: 36 }} /></label>
+            <label className={s.muted}>To <input type="date" name="to" defaultValue={to} className={s.input} style={{ width: 'auto', minHeight: 36 }} /></label>
+            <button className={`${s.btn} ${s.sm}`}>Show</button>
+          </form>
+        )}
+        <span className={s.muted} style={{ fontSize: '.8rem' }}>{fmtDate(from)} – {fmtDate(to)}</span>
+        <div className={s.grid4}>
+          <div className={s.kpi}><span>Received</span><b>{p2(inc.received)}</b><span>{p2(inc.card)} by card through Asteria</span></div>
+          <div className={s.kpi}><span>Asteria commission</span><b>−{p2(inc.commission)}</b><span>on card payments only</span></div>
+          <div className={s.kpi}><span>Card processing (est.)</span><b>−{p2(inc.processing)}</b><span>Stripe, 1.5% + 20p per payment</span></div>
+          <div className={s.kpi}><span>Your income</span><b>{p2(inc.received - inc.commission - inc.processing)}</b><span>{bookedIn.length} wedding{bookedIn.length === 1 ? '' : 's'} in this period · {gbp(bookedIn.reduce((t, b) => t + b.total, 0))} booked</span></div>
+        </div>
       </div>
       <div className={s.split}>
         <div className={s.stack} style={{ gap: 16 }}>

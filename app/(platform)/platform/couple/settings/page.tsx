@@ -4,6 +4,8 @@ import { saveWedding } from '@/platform/actions/couple';
 import { changePasswordAction } from '@/platform/actions/auth';
 import { Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
+import { TownInput } from '@/platform/client';
+import { TOWNS } from '@/platform/towns';
 import { REGIONS } from '@/platform/util';
 
 export const metadata = { title: 'Wedding details' };
@@ -24,8 +26,8 @@ export default async function Page({ searchParams }: P) {
           <div className={s.field}><label htmlFor="w-n">Your names</label><input id="w-n" name="names" className={s.input} defaultValue={w.names} placeholder="e.g. Sophie & James" /></div>
           <div className={s.f2}>
             <div className={s.field}><label htmlFor="w-d">Wedding date <small>(if you know it)</small></label><input id="w-d" name="date" type="date" className={s.input} defaultValue={w.date ?? ''} /></div>
+            <div className={s.field}><label htmlFor="w-p">Town or venue area</label><TownInput id="w-p" name="place" defaultValue={w.place} towns={TOWNS} regionId="w-r" /></div>
             <div className={s.field}><label htmlFor="w-r">Region</label><select id="w-r" name="region" className={s.input} defaultValue={w.region}><option value="">Not decided</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></div>
-            <div className={s.field}><label htmlFor="w-p">Town or venue area</label><input id="w-p" name="place" className={s.input} defaultValue={w.place} placeholder="e.g. Bath" /></div>
             <div className={s.field}><label htmlFor="w-g">Guests</label><input id="w-g" name="guests" inputMode="numeric" className={s.input} defaultValue={w.guests} /></div>
           </div>
           <div className={s.field}><label htmlFor="w-b">Total budget (£)</label><input id="w-b" name="budget" inputMode="numeric" className={s.input} defaultValue={w.budget} /></div>

@@ -1,12 +1,14 @@
 import type postgres from 'postgres';
 import { db } from './db';
 
-export type Card = { id: string; name: string; category: string; town: string; region: string; capacity: number | null; travels: boolean; featured: boolean; cover: string | null; from_price: number | null; from_pg: boolean | null };
+export type Card = { id: string; name: string; category: string; town: string; region: string; capacity: number | null; travels: boolean; featured: boolean; cover: string | null; from_price: number | null; from_pg: boolean | null; rating: number | null; reviews: number };
 
 const CARD = (sql: postgres.Sql) => sql`s.id, s.name, s.category, s.town, s.region, s.capacity, s.travels, s.featured,
   (select url from photos p where p.supplier_id = s.id order by position, created_at limit 1) as cover,
   (select price from packages k where k.supplier_id = s.id and k.active order by price limit 1) as from_price,
-  (select per_guest from packages k where k.supplier_id = s.id and k.active order by price limit 1) as from_pg`;
+  (select per_guest from packages k where k.supplier_id = s.id and k.active order by price limit 1) as from_pg,
+  (select round(avg(r.rating)::numeric, 1)::float from reviews r where r.supplier_id = s.id and not r.hidden) as rating,
+  (select count(*)::int from reviews r where r.supplier_id = s.id and not r.hidden) as reviews`;
 
 export type Filters = { cat?: string; q?: string; region?: string; style?: string; max?: number; guests?: number; fits?: boolean; date?: string; free?: boolean };
 
