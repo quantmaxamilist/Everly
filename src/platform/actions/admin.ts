@@ -8,7 +8,7 @@ import { notify } from '../data';
 import { deleteFile } from '../storage';
 import { PLANS, clean, qs } from '../util';
 
-const go = (path: string, k: 'm' | 'e', msg: string) => redirect(path + qs({ [k]: msg }));
+const go = (path: string, k: 'm' | 'e', msg: string) => redirect(path + (path.includes('?') ? '&' + qs({ [k]: msg }).slice(1) : qs({ [k]: msg })));
 const back = (fd: FormData, fallback: string) => { const b = clean(fd.get('back'), 200); return b.startsWith('/admin') ? b.split('?')[0] : fallback; };
 
 export async function setSupplierStatus(fd: FormData) {
@@ -23,29 +23,82 @@ export async function setSupplierStatus(fd: FormData) {
   go(back(fd, '/admin/suppliers'), 'm', `${s?.name ?? 'Supplier'} ${status === 'approved' ? 'approved — now live' : status === 'suspended' ? 'hidden' : 'set to pending'}`);
 }
 
+type Doomed = { name: string; user_id: string; brochure_url: string | null; plan_sub: string | null; featured_sub: string | null; spotlight_sub: string | null; deleted_at: Date | null };
+async function deleteBlock(id: string, s: Doomed) {
+  const sql = await db();
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from bookings where supplier_id = ${id} and status in ('contract','deposit','paid')`;
+  if (n) return `${s.name} has ${n} active booking${n === 1 ? '' : 's'} (contract sent, deposit or paid) — use Hide instead so those couples keep their booking`;
+  if (s.plan_sub || s.featured_sub || s.spotlight_sub) return `${s.name} is paying for a plan, Featured or Spotlight — cancel that in Stripe first, or use Hide`;
+  return '';
+}
+async function doomed(id: string) {
+  const sql = await db();
+  const [s] = await sql<Doomed[]>`select name, user_id, brochure_url, plan_sub, featured_sub, spotlight_sub, deleted_at from suppliers where id = ${id}`;
+  return s;
+}
+
 /**
- * Permanently deletes a supplier: their login, listing, photos, packages and enquiries.
- * Blocked while they have a signed or paid booking, or a paid plan/Featured/Spotlight still running,
- * so a couple never loses a confirmed booking and nobody keeps getting charged.
+ * Deletes a supplier into the bin (Admin → Suppliers → Deleted), where it can be restored.
+ * Their listing disappears, they can't log in, and open enquiries are closed (and reopened on restore).
+ * Blocked while they have a signed or paid booking, or a paid plan/Featured/Spotlight still running.
  */
 export async function deleteSupplier(fd: FormData) {
-  await requireUser('admin');
+  const me = await requireUser('admin');
   const id = clean(fd.get('id'), 40);
   const to = back(fd, '/admin/suppliers');
+  const s = await doomed(id);
+  if (!s || s.deleted_at) return go(to, 'e', 'That supplier has already been deleted');
+  const why = await deleteBlock(id, s);
+  if (why) return go(to, 'e', why);
   const sql = await db();
-  const [s] = await sql<{ name: string; user_id: string; brochure_url: string | null; plan_sub: string | null; featured_sub: string | null; spotlight_sub: string | null }[]>`
-    select name, user_id, brochure_url, plan_sub, featured_sub, spotlight_sub from suppliers where id = ${id}`;
-  if (!s) return go(to, 'e', 'That supplier has already been deleted');
-  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from bookings where supplier_id = ${id} and status in ('contract','deposit','paid')`;
-  if (n) return go(to, 'e', `${s.name} has ${n} active booking${n === 1 ? '' : 's'} (contract sent, deposit or paid) — use Hide instead so those couples keep their booking`);
-  if (s.plan_sub || s.featured_sub || s.spotlight_sub) return go(to, 'e', `${s.name} is paying for a plan, Featured or Spotlight — cancel that in Stripe first, or use Hide`);
-  const open = await sql<{ couple_user_id: string | null }[]>`select distinct couple_user_id from bookings where supplier_id = ${id} and status = 'enquiry'`;
+  const open = await sql<{ id: string; couple_user_id: string | null }[]>`select id, couple_user_id from bookings where supplier_id = ${id} and status = 'enquiry'`;
+  await sql.begin(async (tx) => {
+    await tx`update bookings set status = 'declined', updated_at = now() where id = any(${open.map((o) => o.id)})`;
+    await tx`update suppliers set status_before = status, status = 'suspended', deleted_at = now(), deleted_by = ${me.name || me.email},
+      closed_enquiries = ${open.map((o) => o.id)} where id = ${id}`;
+    await tx`update users set status = 'suspended' where id = ${s.user_id}`;
+  });
+  for (const c of new Set(open.map((o) => o.couple_user_id))) await notify(c, `${s.name} is no longer on Asteria, so your enquiry with them has been closed`, '/platform/couple');
+  revalidatePath('/admin');
+  go(to, 'm', `${s.name} deleted — you can restore them from the Deleted tab`);
+}
+
+/** Brings a deleted supplier back exactly as they were (listing status, login, and the enquiries that were closed). */
+export async function restoreSupplier(fd: FormData) {
+  await requireUser('admin');
+  const id = clean(fd.get('id'), 40);
+  const sql = await db();
+  const [s] = await sql<{ name: string; user_id: string; status_before: string | null; closed_enquiries: string[] }[]>`
+    select name, user_id, status_before, closed_enquiries from suppliers where id = ${id} and deleted_at is not null`;
+  if (!s) return go('/admin/suppliers?f=deleted', 'e', 'That supplier isn’t in the deleted list any more');
+  const status = ['approved', 'pending', 'suspended'].includes(s.status_before ?? '') ? s.status_before! : 'pending';
+  const reopened = await sql.begin(async (tx) => {
+    const r = await tx<{ couple_user_id: string | null }[]>`update bookings set status = 'enquiry', updated_at = now()
+      where id = any(${s.closed_enquiries}) and status = 'declined' returning couple_user_id`;
+    await tx`update suppliers set status = ${status}, deleted_at = null, deleted_by = null, status_before = null, closed_enquiries = '{}' where id = ${id}`;
+    await tx`update users set status = 'active' where id = ${s.user_id}`;
+    return r;
+  });
+  for (const c of new Set(reopened.map((o) => o.couple_user_id))) await notify(c, `${s.name} is back on Asteria — your enquiry with them is open again`, '/platform/couple');
+  revalidatePath('/admin');
+  go('/admin/suppliers', 'm', `${s.name} restored${status === 'approved' ? ' — live again' : status === 'pending' ? ' — waiting for approval' : ' — still hidden'}`);
+}
+
+/** Permanently removes a supplier from the bin: login, listing, photos, packages, enquiries and messages. Can't be undone. */
+export async function purgeSupplier(fd: FormData) {
+  await requireUser('admin');
+  const id = clean(fd.get('id'), 40);
+  const to = '/admin/suppliers?f=deleted';
+  const s = await doomed(id);
+  if (!s || !s.deleted_at) return go(to, 'e', 'Only suppliers in the Deleted tab can be removed for good');
+  const why = await deleteBlock(id, s);
+  if (why) return go(to, 'e', why);
+  const sql = await db();
   const files = await sql<{ url: string }[]>`select url from photos where supplier_id = ${id}`;
   await sql`delete from users where id = ${s.user_id}`; // cascades to the listing, photos, packages, enquiries, messages
-  for (const o of open) await notify(o.couple_user_id, `${s.name} is no longer on Asteria, so your enquiry with them has been closed`, '/platform/couple');
   await Promise.all([...files.map((f) => deleteFile(f.url)), deleteFile(s.brochure_url)]);
   revalidatePath('/admin');
-  go(to, 'm', `${s.name} has been deleted`);
+  go(to, 'm', `${s.name} removed for good`);
 }
 
 export async function setSupplierFlags(fd: FormData) {

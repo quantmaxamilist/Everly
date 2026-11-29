@@ -310,4 +310,10 @@ create table if not exists email_log (
   key text primary key,
   at timestamptz not null default now()
 );
+
+-- deleted suppliers go to a bin the admin can restore from
+alter table suppliers add column if not exists deleted_at timestamptz;
+alter table suppliers add column if not exists deleted_by text;
+alter table suppliers add column if not exists status_before text;
+alter table suppliers add column if not exists closed_enquiries uuid[] not null default '{}';
 `;
