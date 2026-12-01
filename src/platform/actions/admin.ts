@@ -17,7 +17,14 @@ export async function setSupplierStatus(fd: FormData) {
   if (!['approved', 'pending', 'suspended'].includes(status)) go('/admin/suppliers', 'e', 'Unknown status');
   const sql = await db();
   const [s] = await sql<{ name: string; user_id: string }[]>`update suppliers set status = ${status}, approved_at = case when ${status} = 'approved' then coalesce(approved_at, now()) else approved_at end where id = ${id} returning name, user_id`;
-  if (s && status === 'approved') await notify(s.user_id, 'Your listing is approved and now live on Asteria', '/platform/supplier/listing');
+  if (s && status === 'approved') {
+    await notify(s.user_id, 'Your listing is approved and now live on Asteria', '/platform/supplier/listing');
+    // couples who asked to hear when this kind of supplier arrives (in their region, or anywhere if they travel)
+    const fans = await sql<{ user_id: string; category: string }[]>`update category_interest ci set notified_at = now()
+      from suppliers sp where sp.id = ${id} and ci.category = sp.category and ci.notified_at is null and (ci.region = '' or ci.region = sp.region or sp.travels)
+      returning ci.user_id, ci.category`;
+    for (const f of fans) await notify(f.user_id, `${f.category} are now on Asteria — ${s.name} just joined`, `/platform/couple/explore?cat=${encodeURIComponent(f.category)}`);
+  }
   if (s && status === 'suspended') await notify(s.user_id, 'Your listing has been hidden from couples — contact hello@asteria-events.com', '/platform/supplier');
   revalidatePath('/admin');
   go(back(fd, '/admin/suppliers'), 'm', `${s?.name ?? 'Supplier'} ${status === 'approved' ? 'approved — now live' : status === 'suspended' ? 'hidden' : 'set to pending'}`);

@@ -19,8 +19,9 @@ export default function Footer() {
           <div>
             <p className={s.h}>Get started</p>
             <ul>
-              <li><A to="/signup">Join early access</A></li>
-              <li><A to="/suppliers#founding">Become a Founding Partner</A></li>
+              <li><A to="/platform/signup?role=couple">Start planning — couples</A></li>
+              <li><A to="/suppliers/join">List your business — suppliers</A></li>
+              <li><A to="/platform/login">Log in</A></li>
               <li><A to="/start">Use demo</A></li>
             </ul>
           </div>

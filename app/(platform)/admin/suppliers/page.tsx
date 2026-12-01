@@ -5,6 +5,8 @@ import { deleteSupplier, purgeSupplier, restoreSupplier, setSupplierStatus, setS
 import { ConfirmSubmit, Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
 import { PLANS, fmtDate, foundingUntil, planOf } from '@/platform/util';
+import { setupOf, type Setup } from '@/platform/setup';
+import type { Supplier } from '@/platform/data';
 
 export const metadata = { title: 'Suppliers' };
 type P = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -23,6 +25,10 @@ export default async function Page({ searchParams }: P) {
     from suppliers s join users u on u.id = s.user_id
     where (case when ${f} = 'deleted' then s.deleted_at is not null else s.deleted_at is null and (${f} = 'all' or s.status = ${f}) end) and (${q} = '' or s.name ilike ${'%' + q + '%'} or u.email ilike ${'%' + q + '%'})
     order by s.deleted_at desc nulls last, (s.status = 'pending') desc, s.created_at desc`;
+  const prog = new Map<string, Setup>(await Promise.all(rows.filter((r) => r.status === 'pending' && !r.deleted_at).map(async (r) => {
+    const [full] = await sql<Supplier[]>`select * from suppliers where id = ${r.id}`;
+    return [r.id, await setupOf(full)] as [string, Setup];
+  })));
   return (
     <Shell user={u} active="suppliers">
       <Head title="Suppliers" kicker={`${rows.length} shown`} />
@@ -49,7 +55,7 @@ export default async function Page({ searchParams }: P) {
           <div key={r.id} className={s.card}>
             <div className={s.row}>
               <span><b className={s.h3}><Link href={`/platform/couple/s/${r.id}`}>{r.name}</Link></b><br /><span className={s.muted}>{r.category} · {[r.town, r.region].filter(Boolean).join(', ') || 'No location'} · {r.email} · joined {fmtDate(r.created_at)}</span></span>
-              <span className={`${s.tag} ${r.status === 'approved' ? s.t_ok : r.status === 'pending' ? s.t_new : s.t_warn}`}>{r.status === 'approved' ? 'Live' : r.status === 'pending' ? 'Waiting for approval' : 'Hidden'}</span>
+              <span className={`${s.tag} ${r.status === 'approved' ? s.t_ok : r.status === 'pending' ? (prog.get(r.id)?.submitted ? s.t_new : s.t_held) : s.t_warn}`}>{r.status === 'approved' ? 'Live' : r.status === 'pending' ? (prog.get(r.id)?.submitted ? 'Ready to approve' : `Still setting up · ${prog.get(r.id)?.pct ?? 0}%`) : 'Hidden'}</span>
             </div>
             <span className={s.muted}>{r.photos} photos · {r.packages} packages · {r.bookings} bookings · card payments {r.payouts_ready ? 'on' : 'off'} · {r.plan === 'founding' ? `Founding Partner${foundingUntil(r.approved_at) ? ` (free until ${fmtDate(foundingUntil(r.approved_at))})` : ''}` : `${planOf(r.plan).name}${r.plan_sub ? ' (paying)' : ' (set by admin)'}`}{r.featured ? ` · Featured${r.featured_sub ? ' (paying)' : ' (free)'}` : ''}{r.spotlight ? ` · Spotlight${r.spotlight_sub ? ' (paying)' : ' (free)'}` : ''}</span>
             <div className={s.btnRow}>

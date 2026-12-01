@@ -17,14 +17,14 @@ export default async function Page({ searchParams }: P) {
   const [[c], pending, recent, notes, [m]] = await Promise.all([
     sql<{ couples: number; suppliers: number; live: number; pending: number; enquiries: number; booked: number; value: number; asteria_value: number }[]>`select
       (select count(*)::int from users where role = 'couple') as couples,
-      (select count(*)::int from suppliers) as suppliers,
+      (select count(*)::int from suppliers where deleted_at is null) as suppliers,
       (select count(*)::int from suppliers where status = 'approved') as live,
-      (select count(*)::int from suppliers where status = 'pending') as pending,
+      (select count(*)::int from suppliers where status = 'pending' and deleted_at is null) as pending,
       (select count(*)::int from bookings where source = 'asteria') as enquiries,
       (select count(*)::int from bookings where status in ('deposit','paid') and source = 'asteria') as booked,
       (select coalesce(sum(total), 0)::int from bookings where status in ('deposit','paid')) as value,
       (select coalesce(sum(total), 0)::int from bookings where status in ('deposit','paid') and source = 'asteria') as asteria_value`,
-    sql<{ id: string; name: string; category: string; town: string; region: string; email: string; created_at: Date }[]>`select s.id, s.name, s.category, s.town, s.region, u.email, s.created_at from suppliers s join users u on u.id = s.user_id where s.status = 'pending' order by s.created_at`,
+    sql<{ id: string; name: string; category: string; town: string; region: string; email: string; created_at: Date }[]>`select s.id, s.name, s.category, s.town, s.region, u.email, s.created_at from suppliers s join users u on u.id = s.user_id where s.status = 'pending' and s.deleted_at is null order by s.created_at`,
     sql<{ id: string; couple_name: string; supplier: string; date: string; status: string; total: number; created_at: Date }[]>`select b.id, b.couple_name, s.name as supplier, b.date::text as date, b.status, b.total, b.created_at from bookings b join suppliers s on s.id = b.supplier_id where b.source = 'asteria' order by b.created_at desc limit 8`,
     notificationsFor(u.id, 6),
     sql<{ commission: number; commission_month: number; card_total: number; subs: number; subs_month: number; passes: number; passes_month: number; plans_live: number; featured: number; spotlight: number; plus: number; payouts: number }[]>`select
@@ -41,6 +41,14 @@ export default async function Page({ searchParams }: P) {
       (select count(*)::int from users where plus) as plus,
       (select count(*)::int from suppliers where payouts_ready) as payouts`,
   ]);
+  const [growth, regions, wants] = await Promise.all([
+    sql<{ week: number; month: number; dated: number }[]>`select
+      (select count(*)::int from users where role = 'couple' and created_at >= now() - interval '7 days') as week,
+      (select count(*)::int from users where role = 'couple' and created_at >= now() - interval '30 days') as month,
+      (select count(*)::int from weddings w join users x on x.id = w.user_id where x.role = 'couple' and w.date is not null) as dated`,
+    sql<{ region: string; n: number }[]>`select coalesce(nullif(w.region, ''), 'Not set yet') as region, count(*)::int as n from weddings w join users x on x.id = w.user_id where x.role = 'couple' group by 1 order by 2 desc limit 8`,
+    sql<{ category: string; n: number }[]>`select category, count(*)::int as n from category_interest group by 1 order by 2 desc`,
+  ]);
   const p2 = (n: number) => '£' + (n / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <Shell user={u} active="overview">
@@ -51,6 +59,15 @@ export default async function Page({ searchParams }: P) {
         <Link href="/admin/suppliers" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Suppliers</span><b>{c.live} live</b><span>{c.pending} waiting for approval · {c.suppliers} total</span></Link>
         <Link href="/admin/bookings" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Requests via Asteria</span><b>{c.enquiries}</b><span>{c.booked} booked</span></Link>
         <div className={`${s.card} ${s.kpi}`}><span>Booked through Asteria</span><b>{gbp(c.asteria_value)}</b><span>{gbp(c.value)} incl. direct bookings</span></div>
+      </div>
+      <div className={s.card}>
+        <div className={s.row}><b className={s.h3}>Couples on Asteria</b><span className={s.muted}>numbers to show venues and suppliers</span></div>
+        <div className={s.grid4}>
+          <div className={s.kpi}><span>Couples signed up</span><b>{c.couples}</b><span>+{growth[0].week} this week · +{growth[0].month} in 30 days</span></div>
+          <div className={s.kpi}><span>With a wedding date</span><b>{growth[0].dated}</b><span>actively planning</span></div>
+          <div className={s.kpi}><span>Where they’re marrying</span><span style={{ fontSize: '.84rem', lineHeight: 1.5 }}>{regions.map((r) => `${r.region} ${r.n}`).join(' · ') || '—'}</span></div>
+          <div className={s.kpi}><span>Waiting for suppliers</span><span style={{ fontSize: '.84rem', lineHeight: 1.5 }}>{wants.length ? wants.map((x) => `${x.category} ${x.n}`).join(' · ') : 'No requests yet'}</span></div>
+        </div>
       </div>
       <div className={s.card}>
         <div className={s.row}><b className={s.h3}>Asteria income</b><span className={s.muted}>{p2(m.commission_month + m.subs_month + m.passes_month)} this month · {p2(m.commission + m.subs + m.passes)} all time</span></div>

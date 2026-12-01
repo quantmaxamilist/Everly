@@ -47,7 +47,7 @@ export async function signupAction(fd: FormData) {
   if (role === 'supplier') {
     business = clean(fd.get('business'), 120); category = clean(fd.get('category'), 60);
     if (!business) back('Please add your business name');
-    if (!(CATEGORIES as readonly string[]).includes(category)) back('Please choose your category');
+    if (!(CATEGORIES as readonly string[]).includes(category)) category = ''; // chosen in the first set-up step
   }
   const sql = await db();
   const [exists] = await sql`select 1 from users where email = ${email}`;
@@ -58,7 +58,7 @@ export async function signupAction(fd: FormData) {
     if (role === 'supplier') {
       await tx`insert into suppliers (user_id, name, category, region, town) values (${u.id}, ${business}, ${category}, ${clean(fd.get('region'), 60)}, ${clean(fd.get('town'), 80)})`;
       const admins = await tx<{ id: string }[]>`select id from users where role = 'admin'`;
-      for (const a of admins) await tx`insert into notifications (user_id, body, link) values (${a.id}, ${`New supplier sign-up: ${business} (${category}) — waiting for approval`}, '/admin/suppliers')`;
+      for (const a of admins) await tx`insert into notifications (user_id, body, link) values (${a.id}, ${`New supplier sign-up: ${business} — setting up their listing`}, '/admin/suppliers?f=pending')`;
     } else {
       await tx`insert into weddings (user_id, names) values (${u.id}, ${name})`;
     }
@@ -66,7 +66,7 @@ export async function signupAction(fd: FormData) {
   });
   await welcomeEmail(id, role, role === 'supplier' ? business : name);
   await startSession({ id, role });
-  redirect(role === 'supplier' ? '/platform/supplier/listing?m=' + encodeURIComponent('Welcome! Set up your listing — Asteria will approve it before couples can see it.') : '/platform/couple/settings?welcome=1');
+  redirect(role === 'supplier' ? '/platform/supplier/setup/business' : '/platform/couple/settings?welcome=1');
 }
 
 export async function logoutAction(fd?: FormData) {

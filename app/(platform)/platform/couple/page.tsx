@@ -3,6 +3,8 @@ import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
 import { bookingsForCouple, notificationsFor, weddingFor } from '@/platform/data';
 import { buildTasks } from '@/platform/tasks';
+import Icon from '@/components/Icon';
+import { categoryCounts, ownBooked, ownSuppliersOf, OWN_STATUS } from '@/platform/tools';
 import { Flash, Head, Shell, s } from '@/platform/ui';
 import { CATEGORIES, balanceDue, daysUntil, depositOf, fmtDate, fmtWhen, gbp, isBooked, todayISO } from '@/platform/util';
 
@@ -14,19 +16,40 @@ export default async function Page({ searchParams }: P) {
   const u = await requireUser('couple');
   const w = (await weddingFor(u.id))!;
   const sql = await db();
-  const [bookings, notes, gs, ticks, planCount] = await Promise.all([
+  const [bookings, notes, gs, ticks, planCount, own, counts] = await Promise.all([
     bookingsForCouple(u.id), notificationsFor(u.id, 5),
     sql<{ rsvp: string; plus_coming: number; invited: boolean }[]>`select rsvp, plus_coming, invited from guests where wedding_id = ${w.id}`,
     sql<{ key: string }[]>`select key from tasks_done where wedding_id = ${w.id}`,
     sql<{ n: number }[]>`select count(distinct supplier_id)::int as n from plan_items where wedding_id = ${w.id}`,
+    ownSuppliersOf(w.id), categoryCounts(),
   ]);
+  const liveCats = Object.values(counts).filter((n) => n > 0).length;
+  const tools = [
+    { href: '/platform/couple/budget#planner', icon: 'card', t: 'Budget planner', d: 'Split your budget across everything and see the cost per guest.' },
+    { href: '/platform/couple/checklist', icon: 'checkbox', t: 'Checklist & timeline', d: 'What to do and when, built from your wedding date.' },
+    { href: '/platform/couple/guests', icon: 'users', t: 'Guest list', d: 'Plus-ones, RSVPs and dietary needs — paste in a whole list at once.' },
+    { href: '/platform/couple/suppliers', icon: 'inbox', t: 'Supplier tracker', d: 'Keep every supplier, quote and payment in one place.' },
+    { href: '/platform/couple/day', icon: 'clock', t: 'Wedding-day timeline', d: 'Plan the running order of the day from a ready-made template.' },
+    { href: '/platform/couple/explore', icon: 'search', t: 'Find suppliers', d: liveCats ? `${liveCats} of ${CATEGORIES.length} categories live — more joining every week.` : 'Venues, photographers and more — coming soon.', soon: !liveCats },
+  ];
+  const Tools = () => (
+    <div className={s.grid3}>
+      {tools.map((x) => (
+        <Link key={x.t} href={x.href} className={s.card} style={{ textDecoration: 'none' }}>
+          <div className={s.row}><b className={s.h3} style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Icon name={x.icon} />{x.t}</b>{x.soon && <span className={`${s.tag} ${s.t_new}`}>Soon</span>}</div>
+          <span className={s.muted}>{x.d}</span>
+        </Link>
+      ))}
+    </div>
+  );
   const live = bookings.filter((b) => b.status !== 'declined' && b.status !== 'cancelled');
   const booked = live.filter((b) => isBooked(b.status));
-  const committed = booked.reduce((t, b) => t + b.total, 0);
-  const paid = bookings.reduce((t, b) => t + b.paid, 0);
+  const bookedCats = new Set([...booked.map((b) => b.category), ...own.filter(ownBooked).map((o) => o.category)]);
+  const committed = booked.reduce((t, b) => t + b.total, 0) + own.filter(ownBooked).reduce((t, o) => t + o.cost, 0);
+  const paid = bookings.reduce((t, b) => t + b.paid, 0) + own.reduce((t, o) => t + o.paid, 0);
   const attending = gs.filter((g) => g.rsvp === 'yes').reduce((t, g) => t + 1 + g.plus_coming, 0);
   const awaiting = gs.filter((g) => g.rsvp === 'awaiting').length;
-  const tasks = buildTasks(w.date, new Set(booked.map((b) => b.category)), new Set(ticks.map((t) => t.key)), { guests: gs.length, invitesSent: gs.some((g) => g.invited), hasBudget: w.budget > 0 });
+  const tasks = buildTasks(w.date, bookedCats, new Set(ticks.map((t) => t.key)), { guests: gs.length, invitesSent: gs.some((g) => g.invited), hasBudget: w.budget > 0 });
   const open = tasks.filter((t) => !t.done);
   const overdue = open.filter((t) => t.due < todayISO()).length;
   const days = daysUntil(w.date);
@@ -36,16 +59,17 @@ export default async function Page({ searchParams }: P) {
   ].sort((a, b) => a.due.localeCompare(b.due)).slice(0, 4);
   const label = (st: string) => (isBooked(st) ? 'Booked' : st === 'contract' ? 'Awaiting your response' : st === 'enquiry' ? 'Enquired' : 'Cancelled');
 
-  if (!w.date && !bookings.length) {
+  if (!w.date && !bookings.length && !own.length) {
     return (
       <Shell user={u} active="home">
         <Head title={`Welcome${w.names ? `, ${w.names}` : ''}`} kicker="Let’s start planning" />
         <Flash sp={sp} />
-        <div className={s.grid3}>
-          <Link href="/platform/couple/settings" className={s.card} style={{ textDecoration: 'none' }}><b className={s.h3}>1 · Add your wedding details</b><span className={s.muted}>Date, location, guests and budget — prices and availability update to match.</span></Link>
-          <Link href="/platform/couple/explore" className={s.card} style={{ textDecoration: 'none' }}><b className={s.h3}>2 · Find your suppliers</b><span className={s.muted}>Venues, photographers, caterers and more. Save favourites and build your plan.</span></Link>
-          <Link href="/platform/couple/guests" className={s.card} style={{ textDecoration: 'none' }}><b className={s.h3}>3 · Start your guest list</b><span className={s.muted}>Track plus-ones, RSVPs and dietary needs.</span></Link>
-        </div>
+        <Link href="/platform/couple/settings" className={s.cardDark} style={{ textDecoration: 'none' }}>
+          <b style={{ fontSize: '1.2rem' }}>Start with your wedding details →</b>
+          <span className={s.muted}>Add your date, location, guests and budget — your checklist, budget and prices all build themselves from them.</span>
+        </Link>
+        <b className={s.h3}>Your planning tools</b>
+        <Tools />
       </Shell>
     );
   }
@@ -58,13 +82,13 @@ export default async function Page({ searchParams }: P) {
       <Flash sp={sp} />
       <div className={s.grid4}>
         <div className={s.cardDark}><span className={s.muted}>{w.place || w.region || 'Your wedding'}</span><b className={s.big}>{w.date ? `${Math.max(0, days)} days` : '—'}</b><span className={s.muted}>to go · {w.guests} guests</span></div>
-        <Link href="/platform/couple/plan" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Suppliers booked</span><b>{booked.length} of {CATEGORIES.length}</b><span>{live.length - booked.length} in progress · {planCount[0].n} in plan</span></Link>
+        <Link href="/platform/couple/plan" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Suppliers booked</span><b>{bookedCats.size} of {CATEGORIES.length}</b><span>{live.length - booked.length} in progress · {planCount[0].n} in plan</span></Link>
         <Link href="/platform/couple/budget" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Paid so far</span><b>{gbp(paid)}</b><span>of {gbp(committed)} booked · budget {gbp(w.budget)}</span></Link>
         <Link href="/platform/couple/checklist" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Checklist</span><b>{tasks.length - open.length} of {tasks.length}</b><span className={overdue ? s.over : ''}>{overdue ? `${overdue} overdue` : 'On track'}</span></Link>
       </div>
       <div className={s.split}>
         <div className={s.card}>
-          <div className={s.row}><b className={s.h3}>Your suppliers</b><Link href="/platform/couple/explore" className={s.muted}>Find more →</Link></div>
+          <div className={s.row}><b className={s.h3}>Your suppliers</b><Link href="/platform/couple/suppliers" className={s.muted}>Tracker →</Link></div>
           <div className={s.list}>
             {bookings.map((b) => (
               <Link key={b.id} href={`/platform/couple/bookings/${b.id}`} className={s.li}>
@@ -72,7 +96,13 @@ export default async function Page({ searchParams }: P) {
                 <span className={`${s.tag} ${isBooked(b.status) ? s.t_ok : b.status === 'contract' ? s.t_new : b.status === 'enquiry' ? s.t_held : s.t_off}`}>{label(b.status)}</span>
               </Link>
             ))}
-            {!bookings.length && <p className={s.empty}>No enquiries yet. <Link href="/platform/couple/explore">Explore suppliers</Link></p>}
+            {own.map((o) => (
+              <Link key={o.id} href="/platform/couple/suppliers" className={s.li}>
+                <span><b>{o.name}</b><small>{o.category} · {o.cost ? gbp(o.cost) : 'no price yet'} · your tracker</small></span>
+                <span className={`${s.tag} ${s['t_' + OWN_STATUS[o.status].tone]}`}>{OWN_STATUS[o.status].label}</span>
+              </Link>
+            ))}
+            {!bookings.length && !own.length && <p className={s.empty}>Nothing yet. <Link href="/platform/couple/suppliers">Add suppliers you’ve found</Link> or <Link href="/platform/couple/explore">explore Asteria</Link>.</p>}
           </div>
         </div>
         <div className={s.stack} style={{ gap: 16 }}>
@@ -94,6 +124,8 @@ export default async function Page({ searchParams }: P) {
           </div>
         </div>
       </div>
+      <b className={s.h3}>Planning tools</b>
+      <Tools />
     </Shell>
   );
 }

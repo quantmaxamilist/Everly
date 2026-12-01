@@ -5,7 +5,6 @@ import Split from '@/components/Split';
 import CtaBand from '@/components/CtaBand';
 import A from '@/components/A';
 import Icon from '@/components/Icon';
-import EarlyAccessForm from '@/components/EarlyAccessForm';
 import s from '../inner.module.css';
 
 export const metadata: Metadata = { title: 'For couples', description: 'Build your wedding with real venues and suppliers, compare options, and book and pay in one place. Free for couples.' };
@@ -20,7 +19,7 @@ const items = [
 ];
 
 const perks = [
-  { t: 'First in', d: 'We’ll email you the moment Asteria opens, so you can start building straight away.' },
+  { t: 'Plan straight away', d: 'Budget planner, checklist, guest list and day timeline are ready the moment you sign up.' },
   { t: 'Free for couples', d: 'Planning, building and comparing your wedding costs you nothing.' },
   { t: 'Help shape it', d: 'Tell us what you need — early couples help decide what we build next.' },
 ];
@@ -29,22 +28,24 @@ export default function Page() {
   return (
     <>
       <PageHero eyebrow="For couples" title={<>Plan less. <em>Enjoy more.</em></>} lead="Asteria brings your venue, suppliers, budget and bookings together, so you can spend less time on spreadsheets and more time looking forward to the day." img="/images/couple.jpg">
-        <A to="#early-access" className="btn">Join early access <Icon name="arrow" /></A>
+        <A to="/platform/signup?role=couple" className="btn">Start planning free <Icon name="arrow" /></A>
         <A to="/couple-preview" className="btn btn--ghost">Use demo</A>
       </PageHero>
       <section id="early-access" className={`section dark ${s.founding}`}>
         <div className={`container ${s.formWrap}`}>
           <div className={s.formSide}>
-            <p className="eyebrow">Early access</p>
-            <h2>Be first to <em>build your wedding</em></h2>
-            <p className="lead">Asteria opens soon. Join the early access list and we&rsquo;ll let you know as soon as you can start planning.</p>
+            <p className="eyebrow">Open now</p>
+            <h2>Start <em>planning today</em></h2>
+            <p className="lead">Asteria is open for couples. Your budget planner, checklist, guest list, supplier tracker and day timeline are ready now &mdash; and suppliers are joining every week.</p>
             <ul className={s.offer}>
               {perks.map((o) => <li key={o.t}><Icon name="check" /><span><b>{o.t}</b>{o.d}</span></li>)}
             </ul>
           </div>
           <div className={s.formCard}>
-            <h3 className={s.formTitle}>Join the early access list</h3>
-            <EarlyAccessForm />
+            <h3 className={s.formTitle}>Create your free account</h3>
+            <p style={{ margin: '0 0 18px', opacity: .8 }}>It takes a minute. No card needed &mdash; Asteria is free for couples.</p>
+            <A to="/platform/signup?role=couple" className="btn">Sign up free <Icon name="arrow" /></A>
+            <p style={{ margin: '14px 0 0', fontSize: '.9rem', opacity: .75 }}>Already joined? <A to="/platform/login">Log in</A></p>
           </div>
         </div>
       </section>
@@ -59,7 +60,7 @@ export default function Page() {
           <Split eyebrow="Your budget, your way" title={<>Always know <em>the real cost</em></>} text="Add a budget and Asteria shows what is allocated and what is left with every choice. No budget? No problem — just build and see where you land." points={['Live totals as you build', 'Spend breakdown by supplier', 'Smart suggestions to save money']} img="/images/bouquet2.jpg" alt="Bride holding a white bouquet" />
         </div>
       </section>
-      <CtaBand title="Be first to build your wedding" text="Join the early access list and we’ll email you as soon as Asteria opens." primary={{ to: '#early-access', label: 'Join early access' }} secondary={{ to: '/couple-preview', label: 'Use demo' }} />
+      <CtaBand title="Start building your wedding" text="Free for couples. Plan your budget, checklist, guests and day — suppliers are joining now." primary={{ to: '/platform/signup?role=couple', label: 'Sign up free' }} secondary={{ to: '/couple-preview', label: 'Use demo' }} />
     </>
   );
 }

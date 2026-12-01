@@ -316,4 +316,43 @@ alter table suppliers add column if not exists deleted_at timestamptz;
 alter table suppliers add column if not exists deleted_by text;
 alter table suppliers add column if not exists status_before text;
 alter table suppliers add column if not exists closed_enquiries uuid[] not null default '{}';
+
+-- supplier step-by-step set-up and tour
+alter table suppliers add column if not exists setup_submitted_at timestamptz;
+alter table suppliers add column if not exists tour_done_at timestamptz;
+update suppliers set setup_submitted_at = coalesce(approved_at, created_at) where setup_submitted_at is null and status = 'approved';
+
+-- couple planning tools
+alter table weddings add column if not exists budget_split jsonb;
+alter table weddings add column if not exists day_plan jsonb;
+create table if not exists own_suppliers (
+  id uuid primary key default gen_random_uuid(),
+  wedding_id uuid not null references weddings(id) on delete cascade,
+  category text not null,
+  name text not null,
+  status text not null default 'researching' check (status in ('researching','enquired','booked','paid')),
+  cost int not null default 0,
+  paid int not null default 0,
+  due date,
+  contact text not null default '',
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists own_suppliers_wedding on own_suppliers(wedding_id);
+create table if not exists own_tasks (
+  id uuid primary key default gen_random_uuid(),
+  wedding_id uuid not null references weddings(id) on delete cascade,
+  title text not null,
+  due date,
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists category_interest (
+  user_id uuid not null references users(id) on delete cascade,
+  category text not null,
+  region text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (user_id, category)
+);
+alter table category_interest add column if not exists notified_at timestamptz;
 `;

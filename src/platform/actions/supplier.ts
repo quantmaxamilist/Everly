@@ -16,6 +16,9 @@ async function me() {
 }
 const L = '/platform/supplier/listing';
 const back = (path: string, k: 'm' | 'e', msg: string) => { const [p, h] = path.split('#'); return redirect(p + qs({ [k]: msg }) + (h ? '#' + h : '')); };
+/** Where to go after saving: the set-up steps pass `to` so the supplier stays in the step they're on. */
+const dest = (fd: FormData | undefined, fallback: string) => { const t = fd ? clean(fd.get('to'), 120) : ''; return /^\/platform\/supplier\/[a-z/-]+$/.test(t) ? t : fallback; };
+const fresh = () => { revalidatePath(L); revalidatePath('/platform/supplier/setup/[step]', 'page'); };
 
 export async function saveDetails(fd: FormData) {
   const { sup } = await me();
@@ -50,7 +53,7 @@ export async function addPhoto(fd: FormData): Promise<{ error?: string }> {
     const url = await storeFile(f, `suppliers/${sup.id}`);
     await sql`insert into photos (supplier_id, url, position) values (${sup.id}, ${url}, ${n})`;
   } catch (e) { return { error: (e as Error).message }; }
-  revalidatePath(L);
+  fresh();
   return {};
 }
 
@@ -59,8 +62,8 @@ export async function removePhoto(fd: FormData) {
   const sql = await db();
   const [p] = await sql<{ url: string }[]>`delete from photos where id = ${clean(fd.get('id'), 40)} and supplier_id = ${sup.id} returning url`;
   if (p) await deleteFile(p.url);
-  revalidatePath(L);
-  back(L, 'm', 'Photo removed');
+  fresh();
+  back(dest(fd, L), 'm', 'Photo removed');
 }
 
 export async function makeCover(fd: FormData) {
@@ -68,8 +71,8 @@ export async function makeCover(fd: FormData) {
   const sql = await db();
   const id = clean(fd.get('id'), 40);
   await sql`update photos set position = case when id = ${id} then 0 else position + 1 end where supplier_id = ${sup.id}`;
-  revalidatePath(L);
-  back(L, 'm', 'Cover photo updated');
+  fresh();
+  back(dest(fd, L), 'm', 'Cover photo updated');
 }
 
 export async function savePackage(fd: FormData) {
@@ -77,7 +80,7 @@ export async function savePackage(fd: FormData) {
   const id = clean(fd.get('id'), 40);
   const name = clean(fd.get('name'), 120);
   const price = num(fd.get('price'));
-  if (!name || price <= 0) back(L + '#packages', 'e', 'A package needs a name and a price');
+  if (!name || price <= 0) back(dest(fd, L + '#packages'), 'e', 'A package needs a name and a price');
   const includes = clean(fd.get('includes'), 4000).split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 30);
   const vals = {
     name, summary: clean(fd.get('summary'), 200), price, per_guest: fd.get('per_guest') === 'on',
@@ -98,37 +101,37 @@ export async function savePackage(fd: FormData) {
   if (sup.status === 'approved' && (!old || old.price !== vals.price || old.per_guest !== vals.per_guest)) {
     await priceWatch(sup.id, sup.name, priceText(vals.name, old ? old.price : null, vals.price, vals.per_guest));
   }
-  revalidatePath(L);
-  back(L + '#packages', 'm', id ? `${name} updated` : `${name} added`);
+  fresh();
+  back(dest(fd, L + '#packages'), 'm', id ? `${name} updated` : `${name} added`);
 }
 
 export async function deletePackage(fd: FormData) {
   const { sup } = await me();
   const sql = await db();
   await sql`delete from packages where id = ${clean(fd.get('id'), 40)} and supplier_id = ${sup.id}`;
-  revalidatePath(L);
-  back(L + '#packages', 'm', 'Package removed');
+  fresh();
+  back(dest(fd, L + '#packages'), 'm', 'Package removed');
 }
 
 export async function saveExtra(fd: FormData) {
   const { sup } = await me();
   const id = clean(fd.get('id'), 40);
   const name = clean(fd.get('name'), 120);
-  if (!name) back(L + '#extras', 'e', 'An extra needs a name');
+  if (!name) back(dest(fd, L + '#extras'), 'e', 'An extra needs a name');
   const price = num(fd.get('price')); const pg = fd.get('per_guest') === 'on';
   const sql = await db();
   if (id) await sql`update extras set name = ${name}, price = ${price}, per_guest = ${pg} where id = ${id} and supplier_id = ${sup.id}`;
   else await sql`insert into extras (supplier_id, name, price, per_guest, position) values (${sup.id}, ${name}, ${price}, ${pg}, (select coalesce(max(position), 0) + 1 from extras where supplier_id = ${sup.id}))`;
-  revalidatePath(L);
-  back(L + '#extras', 'm', id ? 'Extra updated' : 'Extra added');
+  fresh();
+  back(dest(fd, L + '#extras'), 'm', id ? 'Extra updated' : 'Extra added');
 }
 
 export async function deleteExtra(fd: FormData) {
   const { sup } = await me();
   const sql = await db();
   await sql`delete from extras where id = ${clean(fd.get('id'), 40)} and supplier_id = ${sup.id}`;
-  revalidatePath(L);
-  back(L + '#extras', 'm', 'Extra removed');
+  fresh();
+  back(dest(fd, L + '#extras'), 'm', 'Extra removed');
 }
 
 export async function uploadBrochure(fd: FormData): Promise<{ error?: string }> {
@@ -141,17 +144,17 @@ export async function uploadBrochure(fd: FormData): Promise<{ error?: string }> 
     await deleteFile(sup.brochure_url);
     await sql`update suppliers set brochure_url = ${url}, brochure_name = ${f.name.slice(0, 120)} where id = ${sup.id}`;
   } catch (e) { return { error: (e as Error).message }; }
-  revalidatePath(L);
+  fresh();
   return {};
 }
 
-export async function removeBrochure() {
+export async function removeBrochure(fd?: FormData) {
   const { sup } = await me();
   const sql = await db();
   await deleteFile(sup.brochure_url);
   await sql`update suppliers set brochure_url = null, brochure_name = null where id = ${sup.id}`;
-  revalidatePath(L);
-  back(L, 'm', 'Brochure removed');
+  fresh();
+  back(dest(fd, L), 'm', 'Brochure removed');
 }
 
 /* ---------------- calendar ---------------- */

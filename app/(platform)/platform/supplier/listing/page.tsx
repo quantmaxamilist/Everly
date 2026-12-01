@@ -3,38 +3,17 @@ import { redirect } from 'next/navigation';
 import Icon from '@/components/Icon';
 import { requireUser } from '@/platform/auth';
 import { extrasOf, packagesOf, photosOf, supplierFor } from '@/platform/data';
-import { saveDetails, addPhoto, removePhoto, makeCover, savePackage, deletePackage, saveExtra, deleteExtra, uploadBrochure, removeBrochure } from '@/platform/actions/supplier';
+import { saveDetails, addPhoto, removePhoto, makeCover, deletePackage, saveExtra, deleteExtra, uploadBrochure, removeBrochure } from '@/platform/actions/supplier';
 import { ConfirmSubmit, FileUpload, PhotoUpload, Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
+import { PackageForm } from '@/platform/PackageForm';
 import { replyReview } from '@/platform/actions/reviews';
 import { reviewsOf, stars } from '@/platform/reviews';
 import { fmtDate } from '@/platform/util';
-import { CATEGORIES, REGIONS, STYLES, gbp, type Pkg } from '@/platform/util';
+import { CATEGORIES, REGIONS, STYLES, gbp } from '@/platform/util';
 
 export const metadata = { title: 'My listing' };
 type P = { searchParams: Promise<Record<string, string | string[] | undefined>> };
-
-function PackageForm({ p }: { p?: Pkg }) {
-  const id = p?.id ?? 'new';
-  return (
-    <form action={savePackage} className={s.form}>
-      {p && <input type="hidden" name="id" value={p.id} />}
-      <div className={s.f2}>
-        <div className={s.field}><label htmlFor={`pn-${id}`}>Package name</label><input id={`pn-${id}`} name="name" className={s.input} defaultValue={p?.name} required placeholder="e.g. Full Day Exclusive" /></div>
-        <div className={s.field}><label htmlFor={`ps-${id}`}>Short description</label><input id={`ps-${id}`} name="summary" className={s.input} defaultValue={p?.summary} placeholder="e.g. Exclusive use 10am – midnight" /></div>
-      </div>
-      <div className={`${s.f2} ${s.f3}`}>
-        <div className={s.field}><label htmlFor={`pp-${id}`}>Price (£)</label><input id={`pp-${id}`} name="price" inputMode="numeric" className={s.input} defaultValue={p?.price} required /></div>
-        <div className={s.field}><label htmlFor={`pd-${id}`}>Deposit %</label><input id={`pd-${id}`} name="deposit" inputMode="numeric" className={s.input} defaultValue={p?.deposit ?? 25} /></div>
-        <div className={s.field}><label htmlFor={`pg-${id}`}>Max guests <small>(optional)</small></label><input id={`pg-${id}`} name="max_guests" inputMode="numeric" className={s.input} defaultValue={p?.max_guests ?? ''} /></div>
-      </div>
-      <label className={s.check}><input type="checkbox" name="per_guest" defaultChecked={p?.per_guest} /><span>Price is per guest</span></label>
-      <div className={s.field}><label htmlFor={`ph-${id}`}>Hours / coverage <small>(optional)</small></label><input id={`ph-${id}`} name="hours" className={s.input} defaultValue={p?.hours} placeholder="e.g. 14 hours" /></div>
-      <div className={s.field}><label htmlFor={`pi-${id}`}>What’s included <small>(one per line)</small></label><textarea id={`pi-${id}`} name="includes" className={s.input} defaultValue={p?.includes.join('\n')} placeholder={'Ceremony room\nTables, chairs & linen\nWedding coordinator'} /></div>
-      <Submit className={s.sm}>{p ? 'Save package' : 'Add package'}</Submit>
-    </form>
-  );
-}
 
 export default async function Page({ searchParams }: P) {
   const sp = await searchParams;

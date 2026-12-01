@@ -3,18 +3,18 @@ import A from '@/components/A';
 import Icon from '@/components/Icon';
 import s from '../inner.module.css';
 
-export const metadata: Metadata = { title: 'Join early access', description: 'Join the Asteria early access list — free for couples. Wedding suppliers can register as Founding Partners.' };
+export const metadata: Metadata = { title: 'Sign up', description: 'Create your free Asteria account — plan your wedding as a couple, or list your business as a wedding supplier.' };
 
 const choices = [
-  { to: '/couples#early-access', icon: 'heart', t: 'We’re a couple', d: 'Join the early access list and be first to build your wedding.', cta: 'Join as a couple' },
-  { to: '/suppliers#founding', icon: 'users', t: 'I’m a supplier', d: 'Become a Founding Partner — 12 months free from launch.', cta: 'Register as a supplier' },
+  { to: '/platform/signup?role=couple', icon: 'heart', t: 'We’re a couple', d: 'Free for couples — budget planner, checklist, guest list and day timeline, ready now.', cta: 'Start planning' },
+  { to: '/suppliers/join', icon: 'users', t: 'I’m a supplier', d: 'List your business step by step and join as a Founding Partner.', cta: 'List my business' },
 ];
 
 export default function Page() {
   return (
     <section className={`sage ${s.auth}`}>
       <div className={s.chooseWrap}>
-        <p className="eyebrow">Early access</p>
+        <p className="eyebrow">Join Asteria</p>
         <h1>Are you<em>…</em></h1>
         <div className={s.choose}>
           {choices.map((c) => (
@@ -26,7 +26,7 @@ export default function Page() {
             </A>
           ))}
         </div>
-        <p className={s.authAlt}>Just looking? <A to="/start">Use the demo</A></p>
+        <p className={s.authAlt}>Already have an account? <A to="/platform/login">Log in</A> · Just looking? <A to="/start">Use the demo</A></p>
       </div>
     </section>
   );

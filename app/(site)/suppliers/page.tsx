@@ -3,7 +3,6 @@ import PageHero from '@/components/PageHero';
 import Features from '@/components/Features';
 import Split from '@/components/Split';
 import CtaBand from '@/components/CtaBand';
-import FoundingForm from '@/components/FoundingForm';
 import A from '@/components/A';
 import Icon from '@/components/Icon';
 import s from '../inner.module.css';
@@ -35,17 +34,19 @@ export default function Page() {
       <section id="founding" className={`section dark ${s.founding}`}>
         <div className={`container ${s.formWrap}`}>
           <div className={s.formSide}>
-            <p className="eyebrow">Early access</p>
+            <p className="eyebrow">Open now</p>
             <h2>Become a <em>Founding Partner</em></h2>
-            <p className="lead">Register now to be one of the first suppliers on Asteria. We&rsquo;ll help you set up your listing ahead of launch.</p>
+            <p className="lead">Sign up now to be one of the first suppliers on Asteria. We&rsquo;ll walk you through your listing one step at a time &mdash; it saves as you go.</p>
             <ul className={s.offer}>
               {offer.map((o) => <li key={o.t}><Icon name="check" /><span><b>{o.t}</b>{o.d}</span></li>)}
             </ul>
-            <p className={s.offerSmall}>After your Founding Partner period you move to <b>Starter — £29/month + 5% commission</b>, unless you choose another plan or cancel. Registering is free: no payment is taken and no subscription is activated.</p>
+            <p className={s.offerSmall}>After your Founding Partner period you move to <b>Starter — £29/month + 5% commission</b>, unless you choose another plan or cancel. Signing up is free: no payment is taken and no subscription is activated.</p>
           </div>
           <div className={s.formCard}>
-            <h3 className={s.formTitle}>Register for early access</h3>
-            <FoundingForm />
+            <h3 className={s.formTitle}>List your business</h3>
+            <p style={{ margin: '0 0 18px', opacity: .8 }}>About 10 minutes. Create your login, then add your details, photos and packages step by step &mdash; stop and finish another day if you need to.</p>
+            <A to="/platform/signup?role=supplier" className="btn">Start my listing <Icon name="arrow" /></A>
+            <p style={{ margin: '14px 0 0', fontSize: '.9rem', opacity: .75 }}><A to="/suppliers/join">Read the joining guide</A> · <A to="/platform/login">Log in</A></p>
           </div>
         </div>
       </section>

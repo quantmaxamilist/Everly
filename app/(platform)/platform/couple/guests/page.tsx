@@ -3,6 +3,8 @@ import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
 import { weddingFor } from '@/platform/data';
 import { addGuest, updateGuest, deleteGuest, sendInvites } from '@/platform/actions/couple';
+import { importGuests, setGuestNumber } from '@/platform/actions/tools';
+import { GuestPlanner } from '@/platform/GuestPlanner';
 import { mailConfigured } from '@/platform/mail';
 import { Submit } from '@/platform/client';
 import { Flash, Head, Shell, s } from '@/platform/ui';
@@ -72,6 +74,17 @@ export default async function Page({ searchParams }: P) {
             <div className={s.field}><label htmlFor="g-d">Dietary requirements</label><input id="g-d" name="dietary" className={s.input} placeholder="e.g. Vegetarian" /></div>
             <Submit className={s.sm}>Add guest</Submit>
           </form>
+          <form action={importGuests} className={`${s.card} ${s.form}`} id="quick">
+            <b className={s.h3}>Add lots at once</b>
+            <p className={s.muted} style={{ fontSize: '.84rem' }}>Paste one guest per line: <i>Name, side, plus-ones, email, dietary</i> — only the name is needed. Or fill in our <a href="/platform/couple/guests/template" download>spreadsheet template</a> and paste it back in.</p>
+            <textarea name="list" className={s.input} style={{ minHeight: 120 }} aria-label="Guests, one per line" placeholder={'Jane Smith, Sophie’s family, 1\nTom Brown, James’s friends'} required />
+            <Submit className={s.sm} pending="Adding…">Add guests</Submit>
+          </form>
+          <div className={s.card} id="planner">
+            <b className={s.h3}>How many guests?</b>
+            <p className={s.muted} style={{ fontSize: '.84rem' }}>Not sure of your numbers yet? Count each group roughly — it sets the guest number we use for prices and venue capacity.</p>
+            <GuestPlanner current={w.guests} action={setGuestNumber} />
+          </div>
           <form action={sendInvites} className={`${s.card} ${s.form}`}>
             <b className={s.h3}>Send e-invites</b>
             {!mailConfigured() && <p className={s.notice}>Email sending is switched on before launch.</p>}

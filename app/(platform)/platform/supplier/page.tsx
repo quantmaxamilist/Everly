@@ -4,6 +4,7 @@ import { requireUser } from '@/platform/auth';
 import { db } from '@/platform/db';
 import { bookingsForSupplier, notificationsFor, photosOf, packagesOf, supplierFor } from '@/platform/data';
 import { Flash, Head, Shell, StatusTag, s } from '@/platform/ui';
+import { setupOf } from '@/platform/setup';
 import { addDaysISO, balanceDue, daysUntil, depositOf, fmtDate, fmtWhen, gbp, isBooked, planOf, todayISO } from '@/platform/util';
 
 /** Stripe's standard UK card rate, used only to estimate processing fees (the exact fees are in the supplier's Stripe dashboard). */
@@ -18,7 +19,7 @@ export default async function Page({ searchParams }: P) {
   const u = await requireUser('supplier');
   const sup = await supplierFor(u.id);
   if (!sup) redirect('/platform/login');
-  const [bookings, notes, photos, pkgs] = await Promise.all([bookingsForSupplier(sup.id), notificationsFor(u.id, 6), photosOf(sup.id), packagesOf(sup.id)]);
+  const [bookings, notes, photos, pkgs, st] = await Promise.all([bookingsForSupplier(sup.id), notificationsFor(u.id, 6), photosOf(sup.id), packagesOf(sup.id), setupOf(sup)]);
   const today = todayISO();
   const year = today.slice(0, 4);
   const open = bookings.filter((b) => b.status === 'enquiry');
@@ -60,11 +61,22 @@ export default async function Page({ searchParams }: P) {
 
   return (
     <Shell user={u} active="dash">
-      <Head title={sup.name} kicker={`${sup.category} · ${sup.town || sup.region || 'Location not set'}`}>
+      <Head title={sup.name} kicker={`${sup.category || 'Category not set'} · ${sup.town || sup.region || 'Location not set'}`}>
         <Link href="/platform/supplier/listing" className={`${s.btn} ${s.ghost} ${s.sm}`}>Edit listing</Link>
       </Head>
       <Flash sp={sp} />
-      {sup.status === 'pending' && <div className={s.notice}><b>Your listing is waiting for approval.</b> Asteria checks every supplier before couples can see them. {checklist.some((c) => !c.done) && <>Meanwhile: {checklist.filter((c) => !c.done).map((c) => c.t.toLowerCase()).join(', ')}.</>}</div>}
+      {!st.submitted && sup.status !== 'approved' && (
+        <div className={s.cardDark}>
+          <div className={s.row}><b style={{ fontSize: '1.1rem' }}>Your listing is {st.pct}% ready</b><span className={s.muted}>Step {Math.max(2, ['business', 'about', 'photos', 'packages', 'extras', 'contact', 'review'].indexOf(st.next) + 2)} of 8</span></div>
+          <div className={s.bar} style={{ background: 'rgba(255,255,255,.15)' }}><span style={{ width: `${Math.max(3, st.pct)}%`, background: '#e4e4d5' }} /></div>
+          <span className={s.muted}>Finish setting up and submit it — Asteria approves every listing before couples can see it.</span>
+          <div className={s.btnRow}><Link href="/platform/supplier/setup" className={`${s.btn} ${s.sm}`} style={{ background: '#f4efe8', color: '#2a2a1e' }}>Continue setting up</Link><Link href="/platform/supplier/tour" className={`${s.btn} ${s.sm}`} style={{ background: 'transparent', borderColor: 'rgba(244,239,232,.4)', color: '#f4efe8' }}>Take the tour</Link></div>
+        </div>
+      )}
+      {st.submitted && !sup.tour_done_at && (
+        <div className={s.notice} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><span style={{ flex: 1, minWidth: 200 }}><b>New to Asteria?</b> A 2-minute tour shows you the features you’ll use every week.</span><Link href="/platform/supplier/tour" className={`${s.btn} ${s.sm}`}>Take the tour</Link></div>
+      )}
+      {sup.status === 'pending' && st.submitted && <div className={s.notice}><b>Your listing is waiting for approval.</b> Asteria checks every supplier before couples can see them. {checklist.some((c) => !c.done) && <>Meanwhile: {checklist.filter((c) => !c.done).map((c) => c.t.toLowerCase()).join(', ')}.</>}</div>}
       {sup.status === 'suspended' && <div className={s.alert}>Your listing is hidden from couples. Contact hello@asteria-events.com.</div>}
       <div className={s.grid4}>
         <Link href="/platform/supplier/enquiries" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>New enquiries</span><b>{open.length}</b><span>{contracts.length} contract{contracts.length === 1 ? '' : 's'} out</span></Link>

@@ -5,7 +5,6 @@ import { currentUser, hasGate, homeFor } from '@/platform/auth';
 import { signupAction } from '@/platform/actions/auth';
 import { AuthPage, Flash, s } from '@/platform/ui';
 import { Submit } from '@/platform/client';
-import { CATEGORIES, REGIONS } from '@/platform/util';
 
 export const metadata = { title: 'Create an account' };
 type P = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -24,20 +23,18 @@ export default async function Page({ searchParams }: P) {
         <Link href="/platform/signup?role=couple" className={role === 'couple' ? s.on : ''}>We’re a couple</Link>
         <Link href="/platform/signup?role=supplier" className={role === 'supplier' ? s.on : ''}>I’m a supplier</Link>
       </div>
+      {role === 'supplier' && (
+        <div className={s.notice} style={{ display: 'grid', gap: 6 }}>
+          <b style={{ color: 'var(--olive-ink)' }}>Step 1 of 8 · about 10 minutes in total</b>
+          <span className={s.muted} style={{ fontSize: '.84rem' }}>Create your login first. Then we&rsquo;ll walk you through your listing one step at a time &mdash; it saves as you go, so you can stop and finish another day.</span>
+          <div className={s.bar}><span style={{ width: '5%' }} /></div>
+        </div>
+      )}
       <Flash sp={sp} />
       <form action={signupAction} className={s.form}>
         <input type="hidden" name="role" value={role} />
         <div className={s.field}><label htmlFor="nm">{role === 'supplier' ? 'Your name' : 'Your names'}</label><input id="nm" name="name" className={s.input} required defaultValue={v('name')} placeholder={role === 'couple' ? 'e.g. Sophie & James' : ''} autoComplete="name" /></div>
-        {role === 'supplier' && (
-          <>
-            <div className={s.field}><label htmlFor="bz">Business name</label><input id="bz" name="business" className={s.input} required /></div>
-            <div className={s.f2}>
-              <div className={s.field}><label htmlFor="ct">Category</label><select id="ct" name="category" className={s.input} required defaultValue=""><option value="" disabled>Choose…</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className={s.field}><label htmlFor="rg">Region</label><select id="rg" name="region" className={s.input} defaultValue=""><option value="">Choose…</option>{REGIONS.map((c) => <option key={c}>{c}</option>)}</select></div>
-            </div>
-            <div className={s.field}><label htmlFor="tw">Town</label><input id="tw" name="town" className={s.input} /></div>
-          </>
-        )}
+        {role === 'supplier' && <div className={s.field}><label htmlFor="bz">Business name</label><input id="bz" name="business" className={s.input} required /></div>}
         <div className={s.field}><label htmlFor="em">Email</label><input id="em" name="email" type="email" className={s.input} required defaultValue={v('email')} autoComplete="email" /></div>
         <div className={s.field}><label htmlFor="pw">Password <small>(at least 8 characters)</small></label><input id="pw" name="password" type="password" className={s.input} required minLength={8} autoComplete="new-password" /></div>
         {role === 'supplier' ? (
@@ -45,7 +42,7 @@ export default async function Page({ searchParams }: P) {
         ) : (
           <label className={s.check}><input type="checkbox" name="terms" required /><span>I&rsquo;m 18 or over and agree to the <Link href="/terms" target="_blank">Terms of Use</Link>. I&rsquo;ve read the <Link href="/privacy" target="_blank">Privacy Notice</Link>.</span></label>
         )}
-        <Submit className={s.full} pending="Creating account…">Create account</Submit>
+        <Submit className={s.full} pending="Creating account…">{role === 'supplier' ? 'Create account & start my listing' : 'Create account'}</Submit>
       </form>
       <p className={s.muted}>Already have an account? <Link href="/platform/login">Log in</Link></p>
     </AuthPage>

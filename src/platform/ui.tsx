@@ -20,8 +20,10 @@ async function navFor(u: User): Promise<Nav[]> {
       { href: '/platform/couple/plan', key: 'plan', label: 'My plan', short: 'Plan', icon: 'compare', tab: true },
       { href: '/platform/couple/messages', key: 'messages', label: 'Messages', icon: 'message', count: m.n, tab: true },
       { href: '/platform/couple/guests', key: 'guests', label: 'Guest list', short: 'Guests', icon: 'users', tab: true },
+      { href: '/platform/couple/suppliers', key: 'mysuppliers', label: 'Supplier tracker', icon: 'inbox' },
+      { href: '/platform/couple/budget', key: 'budget', label: 'Budget planner', icon: 'card' },
       { href: '/platform/couple/checklist', key: 'checklist', label: 'Checklist', icon: 'checkbox' },
-      { href: '/platform/couple/budget', key: 'budget', label: 'Budget & payments', icon: 'card' },
+      { href: '/platform/couple/day', key: 'day', label: 'Wedding-day timeline', icon: 'clock' },
       { href: '/platform/couple/saved', key: 'saved', label: 'Saved', icon: 'heart' },
       { href: '/platform/couple/compare', key: 'compare', label: 'Compare', icon: 'compare' },
       { href: '/platform/couple/documents', key: 'documents', label: 'Documents', icon: 'layers' },
@@ -39,9 +41,10 @@ async function navFor(u: User): Promise<Nav[]> {
       { href: '/platform/supplier/calendar', key: 'calendar', label: 'Calendar', icon: 'calendar', tab: true },
       { href: '/platform/supplier/listing', key: 'listing', label: 'My listing', short: 'Listing', icon: 'layers', tab: true },
       { href: '/platform/supplier/account', key: 'account', label: 'Account & plan', short: 'Account', icon: 'user', tab: true },
+      { href: '/platform/supplier/tour', key: 'tour', label: 'How Asteria works', icon: 'sparkle' },
     ];
   }
-  const [a] = await sql<{ n: number }[]>`select count(*)::int as n from suppliers where status = 'pending'`;
+  const [a] = await sql<{ n: number }[]>`select count(*)::int as n from suppliers where status = 'pending' and deleted_at is null`;
   return [
     { href: '/admin', key: 'overview', label: 'Overview', icon: 'grid', tab: true },
     { href: '/admin/suppliers', key: 'suppliers', label: 'Suppliers', icon: 'layers', count: a.n, tab: true },

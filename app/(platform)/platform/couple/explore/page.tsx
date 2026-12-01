@@ -5,6 +5,9 @@ import { weddingFor } from '@/platform/data';
 import { searchSuppliers, savedIds, spotlightCards } from '@/platform/couple';
 import { SupplierCards } from '@/platform/Cards';
 import { Flash, Head, Shell, s } from '@/platform/ui';
+import { db } from '@/platform/db';
+import { toggleInterest } from '@/platform/actions/tools';
+import { categoryCounts } from '@/platform/tools';
 import { CATEGORIES, CAT_ICON, REGIONS, STYLES, fmtDate } from '@/platform/util';
 
 export const metadata = { title: 'Explore suppliers' };
@@ -20,7 +23,15 @@ export default async function Page({ searchParams }: P) {
     cat: v('cat'), q: v('q'), region: touched ? v('region') : w?.region || '', style: v('style'),
     max: parseInt(v('max'), 10) || 0, guests: w?.guests ?? 100, fits: v('fits') === '1', date: w?.date ?? '', free: v('free') === '1',
   };
-  const [cards, saved, spot] = await Promise.all([searchSuppliers(f), savedIds(u.id), spotlightCards(f.region, f.cat)]);
+  const sql = await db();
+  const [cards, saved, spot, counts, wants] = await Promise.all([searchSuppliers(f), savedIds(u.id), spotlightCards(f.region, f.cat), categoryCounts(),
+    sql<{ category: string }[]>`select category from category_interest where user_id = ${u.id}`]);
+  const want = new Set(wants.map((x) => x.category));
+  const anyLive = Object.values(counts).some((n) => n > 0);
+  const soon = (c: string) => !(counts[c] > 0);
+  const Notify = ({ c }: { c: string }) => (
+    <form action={toggleInterest}><input type="hidden" name="cat" value={c} /><button className={`${s.btn} ${want.has(c) ? s.ghost : ''} ${s.sm}`}>{want.has(c) ? '✓ We’ll tell you' : 'Tell me when they’re here'}</button></form>
+  );
   const link = (patch: Record<string, string>) => '?' + new URLSearchParams({ cat: f.cat, region: f.region, q: f.q, style: f.style, max: f.max ? String(f.max) : '', fits: f.fits ? '1' : '', free: f.free ? '1' : '', ...patch }).toString();
   const back = '/platform/couple/explore' + link({});
 
@@ -30,7 +41,7 @@ export default async function Page({ searchParams }: P) {
       <Flash sp={sp} />
       <div className={s.chips}>
         <Link href={link({ cat: '' })} className={`${s.chip} ${!f.cat ? s.on : ''}`}>All</Link>
-        {CATEGORIES.map((c) => <Link key={c} href={link({ cat: c })} className={`${s.chip} ${f.cat === c ? s.on : ''}`}><Icon name={CAT_ICON[c]} />{c}</Link>)}
+        {CATEGORIES.map((c) => <Link key={c} href={link({ cat: c })} className={`${s.chip} ${f.cat === c ? s.on : ''}`}><Icon name={CAT_ICON[c]} />{c}{soon(c) && <small style={{ fontSize: '.62rem', opacity: .7, marginLeft: 2 }}>· soon</small>}</Link>)}
       </div>
       <form className={`${s.card} ${s.form}`} method="get">
         <input type="hidden" name="cat" value={f.cat} />
@@ -54,8 +65,36 @@ export default async function Page({ searchParams }: P) {
           <SupplierCards cards={spot} saved={saved} back={back} guests={f.guests} />
         </section>
       )}
-      <p className={s.muted}>{cards.length} {cards.length === 1 ? 'supplier' : 'suppliers'}{f.region ? ` in ${f.region}` : ''} · Featured listings first</p>
-      {cards.length ? <SupplierCards cards={cards} saved={saved} back={back} guests={f.guests} /> : <div className={`${s.card} ${s.empty}`}>No suppliers match yet — try widening your search. New suppliers are joining all the time.</div>}
+      {f.cat && soon(f.cat) ? (
+        <div className={s.cardDark} style={{ gap: 12 }}>
+          <span className={s.muted} style={{ fontSize: '.72rem', letterSpacing: '.14em', textTransform: 'uppercase' }}>Coming soon</span>
+          <b style={{ fontSize: '1.4rem', fontFamily: 'var(--f-display)', fontWeight: 500 }}>{f.cat} are joining Asteria now</b>
+          <span className={s.muted}>We’re signing up the best {f.cat.toLowerCase()} {w?.region ? `in ${w.region}` : 'near you'}. Get a message the moment they arrive — and if you’ve already found one elsewhere, keep track of them in your supplier tracker.</span>
+          <div className={s.btnRow}><Notify c={f.cat} /><Link href="/platform/couple/suppliers" className={`${s.btn} ${s.sm}`} style={{ background: 'transparent', borderColor: 'rgba(244,239,232,.4)', color: '#f4efe8' }}>Open supplier tracker</Link></div>
+        </div>
+      ) : !anyLive && !f.cat ? (
+        <div className={s.stack} style={{ gap: 12 }}>
+          <div className={s.cardDark} style={{ gap: 10 }}>
+            <span className={s.muted} style={{ fontSize: '.72rem', letterSpacing: '.14em', textTransform: 'uppercase' }}>Coming soon</span>
+            <b style={{ fontSize: '1.4rem', fontFamily: 'var(--f-display)', fontWeight: 500 }}>Suppliers are joining Asteria right now</b>
+            <span className={s.muted}>Venues, photographers, caterers and more are being added. Tap “Tell me” on the ones you need and we’ll message you as soon as they arrive. In the meantime, your budget planner, checklist, guest list and day timeline are ready to use.</span>
+          </div>
+          <div className={s.grid3}>
+            {CATEGORIES.map((c) => (
+              <div key={c} className={s.card}>
+                <b className={s.h3} style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Icon name={CAT_ICON[c]} />{c}</b>
+                <span className={`${s.tag} ${s.t_new}`} style={{ justifySelf: 'start' }}>Coming soon</span>
+                <Notify c={c} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className={s.muted}>{cards.length} {cards.length === 1 ? 'supplier' : 'suppliers'}{f.region ? ` in ${f.region}` : ''} · Featured listings first</p>
+          {cards.length ? <SupplierCards cards={cards} saved={saved} back={back} guests={f.guests} /> : <div className={`${s.card} ${s.empty}`}>No suppliers match yet — try widening your search. New suppliers are joining all the time.</div>}
+        </>
+      )}
     </Shell>
   );
 }

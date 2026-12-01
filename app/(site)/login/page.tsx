@@ -1,19 +1,6 @@
-import type { Metadata } from 'next';
-import Form from '@/components/Form';
-import A from '@/components/A';
-import s from '../inner.module.css';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = { title: 'Log in', robots: { index: false } };
-
+/** The old placeholder log-in page — the real one lives in the platform now. */
 export default function Page() {
-  return (
-    <section className={`sage ${s.auth}`}>
-      <div className={s.authCard}>
-        <p className="eyebrow">Welcome back</p>
-        <h1>Log <em>in</em></h1>
-        <Form kind="login" />
-        <p className={s.authAlt}>New to Asteria? <A to="/start">Start building</A></p>
-      </div>
-    </section>
-  );
+  redirect('/platform/login');
 }
