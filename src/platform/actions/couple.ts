@@ -1,4 +1,5 @@
 'use server';
+import { marketOpen } from '../market';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -30,7 +31,7 @@ export async function saveWedding(fd: FormData) {
     region = ${REGIONS.includes(clean(fd.get('region'), 60)) ? clean(fd.get('region'), 60) : ''}, place = ${clean(fd.get('place'), 120)},
     guests = ${Math.max(0, Math.min(1000, num(fd.get('guests'))))}, budget = ${Math.max(0, num(fd.get('budget')))} where id = ${w.id}`;
   revalidatePath('/platform/couple');
-  if (fd.get('welcome')) redirect('/platform/couple/explore?m=' + encodeURIComponent('Wedding saved — now find your suppliers'));
+  if (fd.get('welcome')) redirect((await marketOpen()) ? '/platform/couple/explore?m=' + encodeURIComponent('Wedding saved — now find your suppliers') : '/platform/couple?m=' + encodeURIComponent('Wedding saved — your planning tools are ready'));
   go('/platform/couple/settings', 'm', 'Wedding details saved');
 }
 

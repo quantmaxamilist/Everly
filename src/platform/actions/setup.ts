@@ -32,6 +32,11 @@ export async function saveSetup(fd: FormData) {
       region = ${REGIONS.includes(region) ? region : sup.region},
       town = ${clean(fd.get('town'), 80)}
       where id = ${sup.id}`;
+  } else if (step === 'about' && !fd.get('full')) {
+    // the quick description box on the last page — only the description
+    await sql`update suppliers set about = ${clean(fd.get('about'), 4000)} where id = ${sup.id}`;
+    revalidatePath('/platform/supplier', 'layout');
+    redirect(`${S}/review` + qs({ m: 'Description saved' }));
   } else if (step === 'about') {
     const style = clean(fd.get('style'), 60);
     await sql`update suppliers set about = ${clean(fd.get('about'), 4000)}, style = ${STYLES.includes(style) ? style : ''},

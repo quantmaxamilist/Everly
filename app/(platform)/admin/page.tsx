@@ -61,7 +61,7 @@ export default async function Page({ searchParams }: P) {
         <div className={`${s.card} ${s.kpi}`}><span>Booked through Asteria</span><b>{gbp(c.asteria_value)}</b><span>{gbp(c.value)} incl. direct bookings</span></div>
       </div>
       <div className={s.card}>
-        <div className={s.row}><b className={s.h3}>Couples on Asteria</b><span className={s.muted}>numbers to show venues and suppliers</span></div>
+        <div className={s.row}><b className={s.h3}>Couples on Asteria</b><Link href="/admin/couples" className={s.muted}>See every couple →</Link></div>
         <div className={s.grid4}>
           <div className={s.kpi}><span>Couples signed up</span><b>{c.couples}</b><span>+{growth[0].week} this week · +{growth[0].month} in 30 days</span></div>
           <div className={s.kpi}><span>With a wedding date</span><b>{growth[0].dated}</b><span>actively planning</span></div>

@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import { db } from '@/platform/db';
@@ -21,6 +22,7 @@ const FEATURES = [
 export default async function Page({ searchParams }: P) {
   const sp = await searchParams;
   const u = await requireUser('couple');
+  await needMarket();
   if (typeof sp.pass === 'string') { const ok = await syncPlatformReturn(sp.pass); sp.m = ok ? 'Asteria Plus is unlocked — enjoy!' : 'Payment is processing — this will update shortly'; }
   const sql = await db();
   const [me] = await sql<{ plus: boolean; plus_at: Date | null }[]>`select plus, plus_at from users where id = ${u.id}`;

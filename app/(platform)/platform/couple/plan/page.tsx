@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import { requireUser } from '@/platform/auth';
@@ -14,6 +15,7 @@ type P = { searchParams: Promise<Record<string, string | string[] | undefined>> 
 export default async function Page({ searchParams }: P) {
   const sp = await searchParams;
   const u = await requireUser('couple');
+  await needMarket();
   const w = (await weddingFor(u.id))!;
   const [plans, plus, allBookings] = await Promise.all([plansFor(w.id), isPlus(u.id), bookingsForCouple(u.id)]);
   const bookings = allBookings.filter((b) => b.status !== 'declined' && b.status !== 'cancelled');

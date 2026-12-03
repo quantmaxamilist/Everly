@@ -1,5 +1,6 @@
+import { marketOpen } from '@/platform/market';
 import { requireUser } from '@/platform/auth';
-import { changeGate, addAdmin, setPublic } from '@/platform/actions/admin';
+import { changeGate, addAdmin, setPublic, setMarket } from '@/platform/actions/admin';
 import { platformPublic } from '@/platform/auth';
 import { changePasswordAction } from '@/platform/actions/auth';
 import { mailConfigured } from '@/platform/mail';
@@ -16,6 +17,7 @@ export default async function Page({ searchParams }: P) {
   const sp = await searchParams;
   const u = await requireUser('admin');
   const isPublic = await platformPublic();
+  const market = await marketOpen();
   const checks: [string, boolean, string][] = [
     ['Database', true, 'Connected'],
     ['Photo & brochure storage', storageConfigured(), storageConfigured() ? 'Vercel Blob connected' : 'Connect a Blob store in Vercel → Storage'],
@@ -55,6 +57,20 @@ export default async function Page({ searchParams }: P) {
                 <div className={s.field}><label htmlFor="gt">Or change the platform password</label><input id="gt" name="gate" className={s.input} required minLength={6} /></div>
                 <Submit className={`${s.ghost} ${s.sm}`}>Change platform password</Submit>
               </form>
+            </>
+          )}
+        </div>
+        <div className={`${s.card} ${s.form}`}>
+          <div className={s.row}><b className={s.h3}>Suppliers for couples</b><span className={`${s.tag} ${market ? s.t_ok : s.t_new}`}>{market ? 'On' : 'Coming soon'}</span></div>
+          {market ? (
+            <>
+              <p className={s.muted}>Couples can search, save, compare, message and book approved suppliers, and see Asteria Plus.</p>
+              <form action={setMarket}><input type="hidden" name="open" value="0" /><ConfirmSubmit className={`${s.ghost} ${s.sm}`} confirm="Yes, hide it again">Hide from couples</ConfirmSubmit></form>
+            </>
+          ) : (
+            <>
+              <p className={s.muted}>Couples only see the planning tools that work today (budget, checklist, guests, supplier tracker, day timeline). “Find suppliers” shows as Coming soon; My plan, Messages, Saved, Compare, Documents and Asteria Plus are hidden. Switch on once you have suppliers live.</p>
+              <form action={setMarket}><input type="hidden" name="open" value="1" /><ConfirmSubmit className={s.sm} confirm="Yes, show suppliers to couples">Show suppliers to couples</ConfirmSubmit></form>
             </>
           )}
         </div>

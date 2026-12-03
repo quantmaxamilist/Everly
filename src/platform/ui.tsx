@@ -5,14 +5,28 @@ import { db } from './db';
 import type { User } from './auth';
 import { logoutAction } from './actions/auth';
 import { STATUS } from './util';
+import { marketOpen } from './market';
 import { LiveUpdates, RefreshButton } from './client';
 import s from './p.module.css';
 
-type Nav = { href: string; key: string; label: string; short?: string; icon: string; count?: number; tab?: boolean };
+type Nav = { href: string; key: string; label: string; short?: string; icon: string; count?: number; tab?: boolean; soon?: boolean };
 
 async function navFor(u: User): Promise<Nav[]> {
   const sql = await db();
   if (u.role === 'couple') {
+    if (!(await marketOpen())) {
+      // only the tools couples can use today; the marketplace shows as "coming soon"
+      return [
+        { href: '/platform/couple', key: 'home', label: 'My wedding', short: 'Home', icon: 'home', tab: true },
+        { href: '/platform/couple/budget', key: 'budget', label: 'Budget planner', short: 'Budget', icon: 'card', tab: true },
+        { href: '/platform/couple/checklist', key: 'checklist', label: 'Checklist', icon: 'checkbox', tab: true },
+        { href: '/platform/couple/guests', key: 'guests', label: 'Guest list', short: 'Guests', icon: 'users', tab: true },
+        { href: '/platform/couple/suppliers', key: 'mysuppliers', label: 'Supplier tracker', short: 'Tracker', icon: 'inbox', tab: true },
+        { href: '/platform/couple/day', key: 'day', label: 'Wedding-day timeline', icon: 'clock' },
+        { href: '/platform/couple/explore', key: 'explore', label: 'Find suppliers', icon: 'search', soon: true },
+        { href: '/platform/couple/settings', key: 'settings', label: 'Wedding details', icon: 'edit' },
+      ];
+    }
     const [m] = await sql<{ n: number }[]>`select count(*)::int as n from messages m join bookings b on b.id = m.booking_id where b.couple_user_id = ${u.id} and not m.read_couple and (m.sender_id is null or m.sender_id <> ${u.id})`;
     return [
       { href: '/platform/couple', key: 'home', label: 'My wedding', short: 'Home', icon: 'home', tab: true },
@@ -50,7 +64,8 @@ async function navFor(u: User): Promise<Nav[]> {
     { href: '/admin/suppliers', key: 'suppliers', label: 'Suppliers', icon: 'layers', count: a.n, tab: true },
     { href: '/admin/bookings', key: 'bookings', label: 'Bookings', icon: 'inbox', tab: true },
     { href: '/admin/payments', key: 'payments', label: 'Payments', icon: 'card' },
-    { href: '/admin/users', key: 'users', label: 'Users', icon: 'users', tab: true },
+    { href: '/admin/couples', key: 'couples', label: 'Couples', icon: 'heart', tab: true },
+    { href: '/admin/users', key: 'users', label: 'Users', icon: 'users' },
     { href: '/admin/settings', key: 'settings', label: 'Settings', icon: 'edit', tab: true },
   ];
 }
@@ -68,7 +83,7 @@ export async function Shell({ user, active, children }: { user: User; active: st
         <nav className={s.nav} aria-label="Main">
           {nav.map((n) => (
             <Link key={n.key} href={n.href} className={active === n.key ? s.on : ''} aria-current={active === n.key ? 'page' : undefined}>
-              <Icon name={n.icon} size={19} />{n.label}{n.count ? <span className={s.count}>{n.count}</span> : null}
+              <Icon name={n.icon} size={19} />{n.label}{n.count ? <span className={s.count}>{n.count}</span> : null}{n.soon ? <span className={s.soonTag}>Soon</span> : null}
             </Link>
           ))}
         </nav>

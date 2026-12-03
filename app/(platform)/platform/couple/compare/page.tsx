@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import { db } from '@/platform/db';
@@ -15,6 +16,7 @@ type P = { searchParams: Promise<Record<string, string | string[] | undefined>> 
 export default async function Page({ searchParams }: P) {
   const sp = await searchParams;
   const u = await requireUser('couple');
+  await needMarket();
   const w = await weddingFor(u.id);
   const guests = w?.guests ?? 100;
   const sql = await db();

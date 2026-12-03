@@ -325,6 +325,7 @@ update suppliers set setup_submitted_at = coalesce(approved_at, created_at) wher
 -- couple planning tools
 alter table weddings add column if not exists budget_split jsonb;
 alter table weddings add column if not exists day_plan jsonb;
+alter table weddings add column if not exists budget_lines jsonb;
 create table if not exists own_suppliers (
   id uuid primary key default gen_random_uuid(),
   wedding_id uuid not null references weddings(id) on delete cascade,

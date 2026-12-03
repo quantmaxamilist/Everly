@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import { requireUser } from '@/platform/auth';
 import { weddingFor } from '@/platform/data';
@@ -10,6 +11,7 @@ export const metadata = { title: 'Saved' };
 
 export default async function Page() {
   const u = await requireUser('couple');
+  await needMarket();
   const w = await weddingFor(u.id);
   const saved = await savedIds(u.id);
   const cards = await cardsByIds([...saved]);

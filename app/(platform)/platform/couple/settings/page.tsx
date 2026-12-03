@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: P) {
             <div className={s.field}><label htmlFor="w-g">Guests</label><input id="w-g" name="guests" inputMode="numeric" className={s.input} defaultValue={w.guests} /></div>
           </div>
           <div className={s.field}><label htmlFor="w-b">Total budget (£)</label><input id="w-b" name="budget" inputMode="numeric" className={s.input} defaultValue={w.budget} /></div>
-          <Submit>{welcome ? 'Save & find suppliers' : 'Save details'}</Submit>
+          <Submit>{welcome ? 'Save & start planning' : 'Save details'}</Submit>
         </form>
         <form action={changePasswordAction} className={`${s.card} ${s.form}`}>
           <input type="hidden" name="back" value="/platform/couple/settings" />

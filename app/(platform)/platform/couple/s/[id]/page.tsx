@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Icon from '@/components/Icon';
@@ -22,6 +23,7 @@ const isCouple0 = (r: string) => r === 'couple';
 export default async function Page({ params, searchParams }: P) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const u = await requireUser(['couple', 'supplier', 'admin']);
+  if (u.role === 'couple') await needMarket();
   const sup = await supplierById(id);
   if (!sup || (sup.status !== 'approved' && u.role !== 'admin' && sup.user_id !== u.id)) notFound();
   const w = u.role === 'couple' ? await weddingFor(u.id) : null;

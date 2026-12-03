@@ -19,7 +19,7 @@ type P = { params: Promise<{ step: string }>; searchParams: Promise<Record<strin
 
 const TIPS: Record<StepKey, string> = {
   business: 'Pick the category couples would search for you under. Your town and region decide which couples see you first.',
-  about: 'Write it like you’d talk to a couple at a wedding fair: who you are, what you love doing, and what’s included. Two or three short paragraphs is perfect.',
+  about: 'Write it like you’d talk to a couple at a wedding fair. Two or three short paragraphs is perfect.',
   photos: 'Bright, real photos of your work sell best. Listings with 6 or more photos get far more enquiries — the first one is your cover.',
   packages: 'Most suppliers offer 2–3 packages, from a simple option to the full works. Couples see the lowest price as “From £…”.',
   extras: 'Optional — add-ons couples can tick when they enquire (e.g. extra hour, late-night food) and a PDF brochure they can download.',
@@ -114,6 +114,8 @@ export default async function Page({ params, searchParams }: P) {
             {step === 'about' && (
               <form action={saveSetup} className={s.form}>
                 <input type="hidden" name="step" value="about" />
+                <input type="hidden" name="full" value="1" />
+                <div className={s.notice} style={{ fontSize: '.86rem' }}><b>What to write</b><ul style={{ margin: '6px 0 0', paddingLeft: 18, display: 'grid', gap: 2 }}><li>Who you are and how long you’ve been doing it</li><li>What you offer and what’s included</li><li>What makes you different — your style, setting or speciality</li><li>The areas you cover</li></ul></div>
                 <div className={s.field}><label htmlFor="a-a">About your business</label><textarea id="a-a" name="about" className={s.input} style={{ minHeight: 200 }} defaultValue={sup.about} placeholder={'e.g. We’re a family-run barn venue in the Cotswolds, with space for 150 guests.\n\nYou get the whole place to yourselves from 10am, with our own team looking after you all day…'} /></div>
                 <div className={s.f2}>
                   <div className={s.field}><label htmlFor="a-s">Style <small>(optional)</small></label><select id="a-s" name="style" className={s.input} defaultValue={sup.style}><option value="">—</option>{STYLES.map((c) => <option key={c}>{c}</option>)}</select></div>
@@ -219,6 +221,16 @@ export default async function Page({ params, searchParams }: P) {
                   ) : st.missing.length ? (
                     <div className={s.notice}>Before you submit, please {st.missing.join(', ')}.</div>
                   ) : null}
+                  {!st.done.about && (
+                    <form action={saveSetup} className={s.form}>
+                      <input type="hidden" name="step" value="about" />
+                      <div className={s.field}>
+                        <label htmlFor="r-a">Add a short description <small>(optional, but couples love it)</small></label>
+                        <textarea id="r-a" name="about" className={s.input} style={{ minHeight: 110 }} defaultValue={sup.about} placeholder="e.g. Family-run barn venue near Bath with space for 150 guests. You get the whole place to yourselves from 10am, with our team looking after you all day." />
+                      </div>
+                      <Submit className={`${s.ghost} ${s.sm}`} pending="Saving…">Save description</Submit>
+                    </form>
+                  )}
                   <div className={w.foot}>
                     <Link href="/platform/supplier/setup/contact" className={`${s.btn} ${s.ghost}`}>Back</Link>
                     <span className={w.sp} />

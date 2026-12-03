@@ -5,6 +5,7 @@ import { bookingsForCouple, notificationsFor, weddingFor } from '@/platform/data
 import { buildTasks } from '@/platform/tasks';
 import Icon from '@/components/Icon';
 import { categoryCounts, ownBooked, ownSuppliersOf, OWN_STATUS } from '@/platform/tools';
+import { marketOpen } from '@/platform/market';
 import { Flash, Head, Shell, s } from '@/platform/ui';
 import { CATEGORIES, balanceDue, daysUntil, depositOf, fmtDate, fmtWhen, gbp, isBooked, todayISO } from '@/platform/util';
 
@@ -23,7 +24,9 @@ export default async function Page({ searchParams }: P) {
     sql<{ n: number }[]>`select count(distinct supplier_id)::int as n from plan_items where wedding_id = ${w.id}`,
     ownSuppliersOf(w.id), categoryCounts(),
   ]);
-  const liveCats = Object.values(counts).filter((n) => n > 0).length;
+  const [bl] = await sql<{ spent: number | null }[]>`select (select sum((x->>'spent')::int) from jsonb_array_elements(budget_lines) x)::int as spent from weddings where id = ${w.id} and budget_lines is not null`;
+  const market = await marketOpen();
+  const liveCats = market ? Object.values(counts).filter((n) => n > 0).length : 0;
   const tools = [
     { href: '/platform/couple/budget#planner', icon: 'card', t: 'Budget planner', d: 'Split your budget across everything and see the cost per guest.' },
     { href: '/platform/couple/checklist', icon: 'checkbox', t: 'Checklist & timeline', d: 'What to do and when, built from your wedding date.' },
@@ -77,13 +80,13 @@ export default async function Page({ searchParams }: P) {
   return (
     <Shell user={u} active="home">
       <Head title={w.names || 'My wedding'} kicker={w.date ? fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : 'Add your date in Wedding details'}>
-        <Link href="/platform/couple/explore" className={`${s.btn} ${s.sm}`}>Find suppliers</Link>
+        {market ? <Link href="/platform/couple/explore" className={`${s.btn} ${s.sm}`}>Find suppliers</Link> : <Link href="/platform/couple/suppliers" className={`${s.btn} ${s.sm}`}>Supplier tracker</Link>}
       </Head>
       <Flash sp={sp} />
       <div className={s.grid4}>
         <div className={s.cardDark}><span className={s.muted}>{w.place || w.region || 'Your wedding'}</span><b className={s.big}>{w.date ? `${Math.max(0, days)} days` : '—'}</b><span className={s.muted}>to go · {w.guests} guests</span></div>
-        <Link href="/platform/couple/plan" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Suppliers booked</span><b>{bookedCats.size} of {CATEGORIES.length}</b><span>{live.length - booked.length} in progress · {planCount[0].n} in plan</span></Link>
-        <Link href="/platform/couple/budget" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Paid so far</span><b>{gbp(paid)}</b><span>of {gbp(committed)} booked · budget {gbp(w.budget)}</span></Link>
+        <Link href={market ? '/platform/couple/plan' : '/platform/couple/suppliers'} className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Suppliers booked</span><b>{bookedCats.size} of {CATEGORIES.length}</b><span>{market ? `${live.length - booked.length} in progress · ${planCount[0].n} in plan` : `${own.filter((o) => !ownBooked(o)).length} still to decide`}</span></Link>
+        <Link href="/platform/couple/budget" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Spent so far</span><b>{gbp(bl ? bl.spent ?? 0 : paid)}</b><span>of your {gbp(w.budget)} budget</span></Link>
         <Link href="/platform/couple/checklist" className={`${s.card} ${s.kpi}`} style={{ textDecoration: 'none' }}><span>Checklist</span><b>{tasks.length - open.length} of {tasks.length}</b><span className={overdue ? s.over : ''}>{overdue ? `${overdue} overdue` : 'On track'}</span></Link>
       </div>
       <div className={s.split}>
@@ -102,7 +105,7 @@ export default async function Page({ searchParams }: P) {
                 <span className={`${s.tag} ${s['t_' + OWN_STATUS[o.status].tone]}`}>{OWN_STATUS[o.status].label}</span>
               </Link>
             ))}
-            {!bookings.length && !own.length && <p className={s.empty}>Nothing yet. <Link href="/platform/couple/suppliers">Add suppliers you’ve found</Link> or <Link href="/platform/couple/explore">explore Asteria</Link>.</p>}
+            {!bookings.length && !own.length && <p className={s.empty}>Nothing yet. <Link href="/platform/couple/suppliers">Add suppliers you’ve found</Link>{market && <> or <Link href="/platform/couple/explore">explore Asteria</Link></>}.</p>}
           </div>
         </div>
         <div className={s.stack} style={{ gap: 16 }}>

@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
@@ -8,6 +9,7 @@ export const metadata = { title: 'Messages' };
 
 export default async function Page() {
   const u = await requireUser('couple');
+  await needMarket();
   const sql = await db();
   const rows = await sql<{ id: string; status: string; date: string; supplier_name: string; category: string; last: string | null; last_at: Date | null; unread: number }[]>`
     select b.id, b.status, b.date::text as date, s.name as supplier_name, s.category,

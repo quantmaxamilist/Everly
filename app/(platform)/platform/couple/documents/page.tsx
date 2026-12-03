@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import { db } from '@/platform/db';
@@ -10,6 +11,7 @@ export const metadata = { title: 'Documents' };
 
 export default async function Page() {
   const u = await requireUser('couple');
+  await needMarket();
   const bookings = await bookingsForCouple(u.id);
   const sql = await db();
   const pays = await sql<{ id: string; booking_id: string; amount: number; kind: string; created_at: Date }[]>`

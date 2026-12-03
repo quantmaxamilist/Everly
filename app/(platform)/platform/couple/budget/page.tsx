@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { db } from '@/platform/db';
 import { requireUser } from '@/platform/auth';
 import { saveBudgetPlan } from '@/platform/actions/tools';
-import { BudgetPlanner } from '@/platform/BudgetPlanner';
+import { BudgetPlanner, type BudgetLine } from '@/platform/BudgetPlanner';
 import { BUDGET_SPLIT, OWN_STATUS, ownBooked, ownSuppliersOf } from '@/platform/tools';
 import { bookingsForCouple, weddingFor } from '@/platform/data';
 import { Flash, Head, Shell, StatusTag, s } from '@/platform/ui';
@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: P) {
   const u = await requireUser('couple');
   const w = (await weddingFor(u.id))!;
   const sql = await db();
-  const [all, own, [row]] = await Promise.all([bookingsForCouple(u.id), ownSuppliersOf(w.id), sql<{ split: Record<string, number> | null }[]>`select budget_split as split from weddings where id = ${w.id}`]);
+  const [all, own, [row]] = await Promise.all([bookingsForCouple(u.id), ownSuppliersOf(w.id), sql<{ split: Record<string, number> | null; lines: BudgetLine[] | null }[]>`select budget_split as split, budget_lines as lines from weddings where id = ${w.id}`]);
   const bookings = all.filter((b) => b.status !== 'declined');
   const live = bookings.filter((b) => b.status !== 'cancelled');
   const ownBookedCost = own.filter(ownBooked).reduce((t, o) => t + o.cost, 0);
@@ -25,8 +25,7 @@ export default async function Page({ searchParams }: P) {
   const pending = live.filter((b) => !isBooked(b.status)).reduce((t, b) => t + b.total, 0) + ownPending;
   const paid = bookings.reduce((t, b) => t + b.paid, 0) + own.reduce((t, o) => t + o.paid, 0);
   const split = row?.split && Object.keys(row.split).length ? row.split : Object.fromEntries(BUDGET_SPLIT.map(([c, p]) => [c, Math.round((w.budget * p) / 100 / 10) * 10]));
-  const spentOn = (cat: string) => live.filter((b) => b.category === cat && isBooked(b.status)).reduce((t, b) => t + b.total, 0) + own.filter((o) => o.category === cat && ownBooked(o)).reduce((t, o) => t + o.cost, 0);
-  const lines = BUDGET_SPLIT.map(([c]) => ({ cat: c, amount: split[c] ?? 0, spent: spentOn(c) }));
+  const lines: BudgetLine[] = row?.lines ?? BUDGET_SPLIT.map(([c]) => ({ name: c, planned: split[c] ?? 0, spent: 0 }));
   const over = committed + pending > w.budget;
   const schedule = live.flatMap((b) => [
     { b, label: 'Deposit', amount: depositOf(b), due: b.contract_signed_at ? fmtDate(b.contract_signed_at) : 'When you sign', done: b.paid >= depositOf(b) && b.status !== 'enquiry' },
@@ -36,23 +35,13 @@ export default async function Page({ searchParams }: P) {
     <Shell user={u} active="budget">
       <Head title="Budget planner" kicker="Plan your spend, then track deposits, balances and due dates" />
       <Flash sp={sp} />
-      <div className={s.grid4}>
-        <div className={`${s.card} ${s.kpi}`}><span>Budget</span><b>{gbp(w.budget)}</b></div>
-        <div className={`${s.card} ${s.kpi}`}><span>Booked</span><b>{gbp(committed)}</b></div>
-        <div className={`${s.card} ${s.kpi}`}><span>Paid so far</span><b>{gbp(paid)}</b></div>
-        <div className={`${s.card} ${s.kpi}`}><span>Still to pay</span><b>{gbp(Math.max(0, committed - paid))}</b></div>
-      </div>
-      <div className={s.card}>
-        <div className={s.row}><b>Booked + in progress: {gbp(committed + pending)}</b><span className={over ? s.over : s.muted}>{over ? `${gbp(committed + pending - w.budget)} over budget` : `${gbp(w.budget - committed - pending)} left`}</span></div>
-        <div className={s.bar}><span style={{ width: `${Math.min(100, ((committed + pending) / Math.max(1, w.budget)) * 100)}%`, background: over ? '#a8412a' : undefined }} /></div>
-      </div>
       <div className={s.card} id="planner">
-        <div className={s.row}><b className={s.h3}>Budget calculator</b><span className={s.muted}>Split your budget across everything you need</span></div>
+        <div className={s.row}><b className={s.h3}>Your budget</b><span className={s.muted}>Plan each part, then fill in what you’ve spent as you go</span></div>
         <BudgetPlanner budget={w.budget} guests={w.guests} lines={lines} typical={BUDGET_SPLIT} action={saveBudgetPlan} />
       </div>
       <div className={s.split}>
         <div className={s.card}>
-          <b className={s.h3}>By supplier</b>
+          <div className={s.row}><b className={s.h3}>By supplier</b>{(committed + pending) > 0 && <span className={over ? s.over : s.muted}>{gbp(committed)} booked · {gbp(paid)} paid</span>}</div>
           <div className={s.tableWrap}>
             <table className={s.table}>
               <thead><tr><th>Supplier</th><th>Status</th><th>Total</th><th>Paid</th><th>To pay</th></tr></thead>

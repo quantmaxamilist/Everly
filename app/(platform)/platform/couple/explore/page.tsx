@@ -8,6 +8,7 @@ import { Flash, Head, Shell, s } from '@/platform/ui';
 import { db } from '@/platform/db';
 import { toggleInterest } from '@/platform/actions/tools';
 import { categoryCounts } from '@/platform/tools';
+import { marketOpen } from '@/platform/market';
 import { CATEGORIES, CAT_ICON, REGIONS, STYLES, fmtDate } from '@/platform/util';
 
 export const metadata = { title: 'Explore suppliers' };
@@ -34,6 +35,30 @@ export default async function Page({ searchParams }: P) {
   );
   const link = (patch: Record<string, string>) => '?' + new URLSearchParams({ cat: f.cat, region: f.region, q: f.q, style: f.style, max: f.max ? String(f.max) : '', fits: f.fits ? '1' : '', free: f.free ? '1' : '', ...patch }).toString();
   const back = '/platform/couple/explore' + link({});
+
+  if (!(await marketOpen())) {
+    // marketplace not open yet: a "coming soon" page couples can register interest on
+    return (
+      <Shell user={u} active="explore">
+        <Head title="Find suppliers" kicker="Coming soon" />
+        <Flash sp={sp} />
+        <div className={s.cardDark} style={{ gap: 10 }}>
+          <span className={s.muted} style={{ fontSize: '.72rem', letterSpacing: '.14em', textTransform: 'uppercase' }}>Coming soon</span>
+          <b style={{ fontSize: '1.4rem', fontFamily: 'var(--f-display)', fontWeight: 500 }}>We’re bringing the best wedding suppliers to Asteria</b>
+          <span className={s.muted}>Soon you’ll be able to search, compare and book venues, photographers and more — all in one place. Tap “Tell me” on the ones you need and we’ll message you the moment they arrive. Already found someone? Add them to your <Link href="/platform/couple/suppliers" style={{ color: 'inherit' }}>supplier tracker</Link>.</span>
+        </div>
+        <div className={s.grid3}>
+          {CATEGORIES.map((c) => (
+            <div key={c} className={s.card}>
+              <b className={s.h3} style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Icon name={CAT_ICON[c]} />{c}</b>
+              <span className={`${s.tag} ${s.t_new}`} style={{ justifySelf: 'start' }}>Coming soon</span>
+              <Notify c={c} />
+            </div>
+          ))}
+        </div>
+      </Shell>
+    );
+  }
 
   return (
     <Shell user={u} active="explore">

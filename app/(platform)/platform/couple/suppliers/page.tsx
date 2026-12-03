@@ -7,6 +7,7 @@ import { categoryCounts, ownBooked, ownSuppliersOf, OWN_STATUS, TRACK_CATS, type
 import { ConfirmSubmit, Submit } from '@/platform/client';
 import { Flash, Head, Shell, StatusTag, s } from '@/platform/ui';
 import { CAT_ICON, fmtDate, gbp, isBooked } from '@/platform/util';
+import { marketOpen } from '@/platform/market';
 
 export const metadata = { title: 'Supplier tracker' };
 type P = { searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -37,7 +38,7 @@ export default async function Page({ searchParams }: P) {
   const sp = await searchParams;
   const u = await requireUser('couple');
   const w = (await weddingFor(u.id))!;
-  const [own, bookings, counts] = await Promise.all([ownSuppliersOf(w.id), bookingsForCouple(u.id), categoryCounts()]);
+  const [own, bookings, counts, market] = await Promise.all([ownSuppliersOf(w.id), bookingsForCouple(u.id), categoryCounts(), marketOpen()]);
   const live = bookings.filter((b) => b.status !== 'declined' && b.status !== 'cancelled');
   const bookedCats = new Set([...live.filter((b) => isBooked(b.status)).map((b) => b.category), ...own.filter(ownBooked).map((o) => o.category)]);
   const cost = live.filter((b) => isBooked(b.status)).reduce((t, b) => t + b.total, 0) + own.filter(ownBooked).reduce((t, o) => t + o.cost, 0);
@@ -58,7 +59,7 @@ export default async function Page({ searchParams }: P) {
         {shown.map((cat) => {
           const mine = own.filter((o) => o.category === cat);
           const theirs = live.filter((b) => b.category === cat);
-          const onAsteria = counts[cat] ?? 0;
+          const onAsteria = market ? counts[cat] ?? 0 : 0;
           const isCat = cat !== 'Rings' && cat !== 'Other';
           return (
             <div key={cat} id={slug(cat)} className={s.card}>

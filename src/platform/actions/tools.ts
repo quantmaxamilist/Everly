@@ -49,15 +49,17 @@ export async function deleteOwnSupplier(fd: FormData) {
 /* ---------- budget planner ---------- */
 export async function saveBudgetPlan(fd: FormData) {
   const { w } = await me();
-  let split: Record<string, number> = {};
+  const amt = (v: unknown) => Math.max(0, Math.min(10_000_000, Math.round(Number(v) || 0)));
+  let lines: { name: string; planned: number; spent: number }[] = [];
   try {
-    const raw = JSON.parse(clean(fd.get('split'), 4000) || '{}') as Record<string, unknown>;
-    split = Object.fromEntries(Object.entries(raw).filter(([k]) => (TRACK_CATS as readonly string[]).includes(k)).map(([k, v]) => [k, Math.max(0, Math.round(Number(v) || 0))]));
+    const raw = JSON.parse(String(fd.get('lines') ?? '[]').slice(0, 20000)) as Record<string, unknown>[];
+    lines = raw.slice(0, 60).map((l) => ({ name: String(l.name ?? '').trim().slice(0, 60), planned: amt(l.planned), spent: amt(l.spent) }))
+      .filter((l) => l.name || l.planned || l.spent).map((l) => ({ ...l, name: l.name || 'Other' }));
   } catch { /* keep empty */ }
   const budget = Math.max(0, Math.min(10_000_000, num(fd.get('budget'))));
   const guests = Math.max(0, Math.min(1000, num(fd.get('guests'))));
   const sql = await db();
-  await sql`update weddings set budget = ${budget}, guests = ${guests || w.guests}, budget_split = ${sql.json(split)} where id = ${w.id}`;
+  await sql`update weddings set budget = ${budget}, guests = ${guests || w.guests}, budget_lines = ${sql.json(lines)} where id = ${w.id}`;
   revalidatePath('/platform/couple', 'layout');
   go('/platform/couple/budget#planner', 'm', 'Budget plan saved');
 }

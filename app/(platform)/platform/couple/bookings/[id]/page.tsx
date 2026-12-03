@@ -1,3 +1,4 @@
+import { needMarket } from '@/platform/market';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/platform/auth';
@@ -12,6 +13,7 @@ type P = { params: Promise<{ id: string }>; searchParams: Promise<Record<string,
 export default async function Page({ params, searchParams }: P) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const u = await requireUser('couple');
+  await needMarket();
   let b = await bookingById(id);
   if (!b || b.couple_user_id !== u.id) notFound();
   const sup = (await supplierById(b.supplier_id))!;

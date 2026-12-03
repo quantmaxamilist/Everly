@@ -38,7 +38,7 @@ export async function setupOf(sup: Supplier): Promise<Setup> {
     [true, 5],
     [!!sup.category, 10],
     [!!sup.region && !!sup.town, 10],
-    [about >= 60, 15],
+    [about >= 20, 15],
     [!!sup.style || !!sup.capacity || sup.travels, 5],
     [c.photos >= 1, 10],
     [c.photos >= 3, 10],
@@ -50,7 +50,7 @@ export async function setupOf(sup: Supplier): Promise<Setup> {
   const pct = Math.min(100, parts.reduce((t, [ok, w]) => t + (ok ? w : 0), 0));
   const done: Record<StepKey, boolean> = {
     business: !!sup.category && !!sup.region && !!sup.town,
-    about: about >= 60,
+    about: about >= 20,
     photos: c.photos >= 3,
     packages: c.packages >= 1,
     extras: c.extras > 0 || !!sup.brochure_url,
@@ -60,7 +60,6 @@ export async function setupOf(sup: Supplier): Promise<Setup> {
   const missing = [
     !sup.category && 'choose your category',
     !sup.region && 'add your region',
-    about < 60 && 'write a short description (a couple of sentences)',
     c.photos < 1 && 'add at least one photo',
     c.packages < 1 && 'add at least one package with a price',
   ].filter(Boolean) as string[];

@@ -161,6 +161,14 @@ export async function changeGate(fd: FormData) {
 }
 
 /** Make the platform public (no platform password) or put the password back on. */
+export async function setMarket(fd: FormData) {
+  await requireUser('admin');
+  const open = fd.get('open') === '1';
+  await setSetting('couple_market', open ? '1' : '0');
+  revalidatePath('/platform/couple', 'layout');
+  go('/admin/settings', 'm', open ? 'Couples can now find, save, compare and book suppliers' : 'Supplier search is hidden from couples again — they see “Coming soon”');
+}
+
 export async function setPublic(fd: FormData) {
   await requireUser('admin');
   const open = fd.get('open') === '1';
